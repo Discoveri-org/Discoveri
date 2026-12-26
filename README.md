@@ -56,15 +56,15 @@ At the moment the available options are:
   - `"Particle Swarm Optimization"`
   - `"Adaptive Particle Swarm Optimization"`
   - `"FST-PSO"`
-- `number_of_iterations`(integer): the number of iterations of the optimization process.
+- `number_of_iterations`(integer): the number of iterations of the optimization process. For a `"Grid Search"` it can be omitted, since it is fixed by `samples_per_dimension` and `number_of_samples_per_iteration`.
 - `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
-- `number_of_dimensions` (integer): number of dimensions of the parameter space where the maximum of `f(X)` is searched.
+- `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
 - `search_interval`(list of `number_of_dimensions` lists of 2 elements): in this list, the inferior and superior boundaries of the parameter space to explore (where the different `X` will always belong). The boundaries for each dimension of the explored parameter space must be provided. 
 - `iterations_between_outputs`(integer): number of iterations between outputs, i.e. the output files dump and some message prints at screen.
 
 #### Function to optimize
 
-- `use_test_function`: if `True`, the function `f(X)` to optimize, i.e. maximize, will be `test_function`. Otherwise, it will be `simulation_postprocessing_function`. 
+- `use_test_function` (optional, by default deduced from the function that is provided): if `True`, the function `f(X)` to optimize, i.e. maximize, will be `test_function`. Otherwise, it will be `simulation_postprocessing_function`.
 In both cases, the users must ensure that the function does not return `nan`,`-inf`,`inf`, and that a real result is always obtained.
 - `test_function`: a real-valued `numpy` function of the position `X`.
 - `simulation_postprocessing_function`: a real-valued function that returns the result of a postprocessing (defined by the users) of a simulation, e.g. the average energy of tracked particles of a Smilei simulation. ``:Discoveri`` will prepare the simulation directories, launch the simulations corresponding to the sampled `X` positions and postprocess the results. The users must ensure that the namelist of the used code can be modified to use the parameters in `X` as inputs. For more details, see the next section and the examples folder. 

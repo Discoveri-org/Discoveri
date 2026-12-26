@@ -35,12 +35,36 @@ class optimizationRun:
                  name_log_file_simulations="", word_marking_end_of_simulation_in_log_file="",
                  path_executable="", path_input_namelist="", name_input_namelist="",
                  path_submission_script="", path_second_submission_script="",
-                 optimization_method="", number_of_samples_per_iteration=1, number_of_dimensions=1, search_interval=[[0., 1.]],
-                 number_of_iterations=1,time_to_wait_for_iteration_results = 1.,
-                 input_parameters_names=[],use_test_function=True,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,**kwargs):
+                 optimization_method="", number_of_samples_per_iteration=1, number_of_dimensions=None, search_interval=[[0., 1.]],
+                 number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
+                 input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,**kwargs):
                  
         printLogo()
-        
+
+        # the number of dimensions is the number of intervals in search_interval
+        if (number_of_dimensions is None):
+            number_of_dimensions = len(search_interval)
+        if (number_of_dimensions != len(search_interval)):
+            raise ValueError("number_of_dimensions is "+str(number_of_dimensions)+", but search_interval contains "+str(len(search_interval))+" intervals.")
+        if ( (len(input_parameters_names)!=0) and (len(input_parameters_names)!=number_of_dimensions) ):
+            raise ValueError("input_parameters_names must contain a name for each of the "+str(number_of_dimensions)+" dimensions.")
+
+        # the function to optimize is the one provided by the user
+        if (use_test_function is None):
+            if ( (test_function is not None) and (simulation_postprocessing_function is not None) ):
+                raise ValueError("test_function and simulation_postprocessing_function are both provided: choose one with use_test_function.")
+            use_test_function = (test_function is not None)
+        if ( (use_test_function==True) and (test_function is None) ):
+            raise ValueError("use_test_function is True, but test_function is not provided.")
+        if ( (use_test_function==False) and (simulation_postprocessing_function is None) ):
+            raise ValueError("the function to optimize is missing: provide test_function or simulation_postprocessing_function.")
+
+        # for a Grid Search, the number of iterations is fixed by the number of samples in the grid
+        if (number_of_iterations is None):
+            number_of_iterations = 1
+            if ( (optimization_method == "Grid Search") and ("samples_per_dimension" in kwargs) ):
+                number_of_iterations = max(1,int(np.prod(kwargs["samples_per_dimension"]))//number_of_samples_per_iteration)
+
         if starting_directory is None:
             self.starting_directory = os.getcwd()
         else:
@@ -283,28 +307,6 @@ class optimizationRun:
         print("\n\nEND OF THE OPTIMIZATION RUN")
         print("\n\n\n")
         
-def createOptimizationRun(starting_directory=None, home_directory="", command_to_launch_jobs="",
-                         name_log_file_simulations="", word_marking_end_of_simulation_in_log_file="",
-                         path_executable="", path_input_namelist="", name_input_namelist="",
-                         path_submission_script="", path_second_submission_script="",
-                         optimization_method="", number_of_samples_per_iteration=1, number_of_dimensions=1, search_interval=[[0., 1.]],
-                         number_of_iterations=1,time_to_wait_for_iteration_results = 1.,
-                         input_parameters_names=[],use_test_function=True,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,**kwargs ):
-    return optimizationRun(starting_directory=starting_directory, home_directory=home_directory,
-                           command_to_launch_jobs=command_to_launch_jobs,
-                           name_log_file_simulations=name_log_file_simulations,
-                           word_marking_end_of_simulation_in_log_file=word_marking_end_of_simulation_in_log_file,
-                           path_executable=path_executable, path_input_namelist=path_input_namelist,
-                           name_input_namelist=name_input_namelist, path_submission_script=path_submission_script,
-                           path_second_submission_script=path_second_submission_script,
-                           optimization_method=optimization_method, number_of_samples_per_iteration=number_of_samples_per_iteration,
-                           number_of_dimensions=number_of_dimensions, search_interval=search_interval,
-                           number_of_iterations=number_of_iterations,
-                           time_to_wait_for_iteration_results = time_to_wait_for_iteration_results,
-                           input_parameters_names=input_parameters_names,use_test_function=use_test_function,
-                           test_function=test_function,simulation_postprocessing_function=simulation_postprocessing_function,iterations_between_outputs=iterations_between_outputs,**kwargs)
-
-            
-
-
-
+def createOptimizationRun(*args,**kwargs):
+    # the arguments are the same of the class optimizationRun
+    return optimizationRun(*args,**kwargs)
