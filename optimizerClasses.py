@@ -336,7 +336,7 @@ class ParticleSwarmOptimization(Optimizer):
         self.subswarm_regrouping      = kwargs.get('subswarm_regrouping', default_subswarm_regrouping)
         
         default_iterations_beween_subswarm_regrouping = 5
-        self.iterations_beween_subswarm_regrouping    = kwargs.get('subswarm_regrouping', default_iterations_beween_subswarm_regrouping)
+        self.iterations_beween_subswarm_regrouping    = kwargs.get('iterations_beween_subswarm_regrouping', default_iterations_beween_subswarm_regrouping)
         
         if (self.name=="Particle Swarm Optimization"):
 
@@ -545,6 +545,7 @@ class ParticleSwarmOptimization(Optimizer):
                     self.particles_indices_in_subswarm.append(np.asarray([iswarm+iparticle*self.number_of_subswarms for iparticle in range(0,self.subswarm_size) ]))
                     print("Particles in subswarm ",iswarm,": ",self.particles_indices_in_subswarm[iswarm])
             
+            self.updateSubswarmIndexOfParticles()
             
         print("\n"+self.name+" initialized")
 
@@ -562,10 +563,7 @@ class ParticleSwarmOptimization(Optimizer):
                 global_best_position = self.optimum_position
             elif (self.use_multiple_swarms == True ):
                 # choose as global best position the best one from the particle's subswarm
-                if (self.subswarms_distribution=="all_the_search_space"):
-                    subswarm_index   = int(iparticle/self.subswarm_size)
-                elif (self.subswarms_distribution=="search_space_subdomains"):    
-                    subswarm_index   = int(iparticle%self.number_of_subswarms)
+                subswarm_index       = self.subswarm_index_of_particle[iparticle]
                 global_best_position = self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number,subswarm_index,0:self.number_of_dimensions]
                 
             if (self.name != "FST-PSO"): # not using the Fuzzy Self Tuning PSO
@@ -809,10 +807,7 @@ class ParticleSwarmOptimization(Optimizer):
                 global_best_position = self.optimum_position
             else:
                 # choose as global best position the best one from the particle's subswarm
-                if (self.subswarms_distribution=="all_the_search_space"):
-                    subswarm_index   = int(iparticle/self.subswarm_size)
-                elif (self.subswarms_distribution=="search_space_subdomains"):    
-                    subswarm_index   = int(iparticle%self.number_of_subswarms)
+                subswarm_index       = self.subswarm_index_of_particle[iparticle]
                 global_best_position = self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number,subswarm_index,0:self.number_of_dimensions]
                 
                 
@@ -931,30 +926,27 @@ class ParticleSwarmOptimization(Optimizer):
         with open('history_FSTPSO_U.npy', 'wb') as f:
             np.save( f, self.U_FSTPSO)
     
+    def updateSubswarmIndexOfParticles(self):
+        # for each particle, store the index of the subswarm it belongs to
+        self.subswarm_index_of_particle = np.zeros(self.number_of_samples_per_iteration,dtype=int)
+        for iswarm in range(0,self.number_of_subswarms):
+            self.subswarm_index_of_particle[self.particles_indices_in_subswarm[iswarm]] = iswarm
+
     def regroup_subswarms(self):
         # Similarly to J.J. Liang, P.N. Suganthan, Proceedings 2005 IEEE Swarm Intelligence Symposium, 2005. SIS 2005,
         # the particles are redistributed randomly among the swarms periodically.
-        # Here their new particle index is simply obtained by shuffling the particle indices
-        # and then copying in each slot the particle corresponding to that index in the previous configuration
+        # The particles keep their index, position and individual optimum, only the subswarm they belong to changes
         
         
-        # obtain an array with the new index that each particle will have
-        old_particle_indices = list(range(self.number_of_samples_per_iteration))
-        random.shuffle(old_particle_indices)
-        shuffled_particle_indices = old_particle_indices
-        
-        # copy the positions of the particles
-        temporary_copy_particles_positions = []
+        # assign the shuffled particle indices to the subswarms
+        shuffled_particle_indices = list(range(self.number_of_samples_per_iteration))
+        random.shuffle(shuffled_particle_indices)
+        for iswarm in range(0,self.number_of_subswarms):
+            self.particles_indices_in_subswarm[iswarm] = np.asarray(shuffled_particle_indices[iswarm*self.subswarm_size:(iswarm+1)*self.subswarm_size])
+            print("Particles in subswarm ",iswarm,": ",self.particles_indices_in_subswarm[iswarm])
+        self.updateSubswarmIndexOfParticles()
+
         for iparticle in range(0,self.number_of_samples_per_iteration):
-            temporary_copy_particles_positions.append(self.samples[iparticle].position[:])
-            
-        # for each index in the array of particles
-        for iparticle in range(0,self.number_of_samples_per_iteration):
-            print("Position of particle ",iparticle," substituted by the position of particle ",shuffled_particle_indices[iparticle])
-            
-            # overwrite the particle position with the one of the corresponding shuffled index
-            self.samples[iparticle].position[:] = temporary_copy_particles_positions[shuffled_particle_indices[iparticle]]
-            
             # reset the velocity
             for idim in range(0,self.number_of_dimensions):
                 self.samples[iparticle].velocity[idim] = random.uniform(-1, 1)*self.search_interval_size[idim]
