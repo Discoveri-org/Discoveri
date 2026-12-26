@@ -22,6 +22,9 @@
 
 If ``Discoveri`` is used to optimize the result of ``Smilei`` simulations, then also the postprocessing library `happi` will be necessary.
 
+### Automatic tests
+The tests can be launched with the command `pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, and do not need ``Smilei``.
+
 ### Contributors
 Francesco Massimo (LPGP, CNRS, Université Paris Saclay) started the repository, 
 which benefitted from contributions from Paul Kigaya (University of Michigan).
