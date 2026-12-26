@@ -91,11 +91,11 @@ def getExpectedImprovementAcquisitionFunctionResult(model, Xtest, X, xi):
     # Avoid division by zero in the computation of z
     epsilon = 1e-9
 
-    z = (mu - best + xi) / (std + epsilon)
+    z = (mu - best - xi) / (std + epsilon)
     cdf_z = norm.cdf(z)
     pdf_z = norm.pdf(z)
 
-    ei = (mu - best + xi) * cdf_z + std * pdf_z
+    ei = (mu - best - xi) * cdf_z + std * pdf_z
         
     return ei
     
