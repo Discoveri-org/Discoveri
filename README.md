@@ -90,6 +90,8 @@ The users must ensure that these parameters are coherent. e.g. the template job 
 - `time_to_wait_for_iteration_results` (float): after launching `number_of_samples_per_iteration` simulations at each iteration, ``:Discoveri`` will wait this time in seconds to check if at least one simulation has ended. The simulations that have ended are postprocessed, evaluating the corresponding `f(X)`. If some simulations are still running, ``:Discoveri`` will wait again the same amount of time and check again. This process continues until all the `number_of_samples_per_iteration` simulations have ended and the next iteration can start after all of them are postprocessed. 
 
 
+The best simulation found until now can always be found through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
+
 ### Available optimization methods and their hyperparameters
 Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.
 An error is raised if a hyperparameter that is not used by the chosen optimization technique is provided.

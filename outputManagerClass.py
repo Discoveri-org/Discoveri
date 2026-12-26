@@ -78,6 +78,20 @@ class outputManager:
             self.best_position         = np.array(position)
             self.best_configuration_id = configuration_id
             self.best_case_changed     = True
+            if (self.use_test_function==False):
+                self.updateLinkToBestConfiguration()
+
+    def updateLinkToBestConfiguration(self):
+        # best_configuration is a symbolic link to the folder of the best simulation found until now
+        path_link           = os.path.join(self.starting_directory,"best_configuration")
+        path_temporary_link = path_link+"_temporary"
+        try:
+            if os.path.islink(path_temporary_link):
+                os.remove(path_temporary_link)
+            os.symlink(getConfigurationName(self.best_configuration_id),path_temporary_link)
+            os.replace(path_temporary_link,path_link)
+        except OSError as error:
+            self.printLine("WARNING: the link best_configuration could not be updated ("+str(error)+").")
 
     def printBestCase(self):
         self.printQuantity("function_value","{:.6g}".format(self.best_function_value),number_of_spaces=3)
