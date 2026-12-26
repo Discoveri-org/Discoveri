@@ -103,6 +103,13 @@ class Optimizer:
     
     def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
         pass
+
+    def lastAdaptationOfHyperparameters(self):
+        pass
+
+    def getHistoryOfQuantities(self):
+        # dictionary of the arrays to save in optimizer_history.npz, empty if the optimizer has no quantities to save
+        return {}
         
     def updateOptimumFunctionValueAndPosition(self):
         function_values_of_samples   = [self.samples[isample].optimum_function_value for isample in range(0,self.number_of_samples_per_iteration)]
@@ -539,7 +546,14 @@ class ParticleSwarmOptimization(Optimizer):
                     self.particles_indices_in_subswarm.append(np.asarray([iswarm+iparticle*self.number_of_subswarms for iparticle in range(0,self.subswarm_size) ]))
 
             self.updateSubswarmIndexOfParticles()
-            
+
+        # history of the velocity and of the subswarm of each particle
+        # first dimension: iteration, second dimension: particle
+        self.history_velocity       = np.zeros(shape=(self.number_of_iterations,self.number_of_samples_per_iteration,self.number_of_dimensions))
+        self.history_subswarm_index = np.zeros(shape=(self.number_of_iterations,self.number_of_samples_per_iteration),dtype=int)
+        self.number_of_adaptations  = 0
+        self.saveVelocityAndSubswarmIndexInHistory()
+
     def updateParticlePositionAndVelocity(self):    
         
         if (self.name == "Particle Swarm Optimization"):
@@ -619,7 +633,9 @@ class ParticleSwarmOptimization(Optimizer):
             self.FSTPSOAdaptationOfHyperparameters()
         # update position and velocity of particles, store position history
         self.updateParticlePositionAndVelocity()
-        self.iteration_number = self.iteration_number+1
+        self.iteration_number      = self.iteration_number+1
+        self.number_of_adaptations = self.iteration_number
+        self.saveVelocityAndSubswarmIndexInHistory()
         
     def evaluateEvolutionStateAndAdaptHyperparameters(self):
         
@@ -720,39 +736,44 @@ class ParticleSwarmOptimization(Optimizer):
             self.samples[index_worst_particle].position[:]                         = position_best_particle[:]
             self.samples[index_worst_particle].position[index_dimension_to_mutate] = candidate_mutated_coordinate
 
-    def APSOLastEvaluationAndDumpHyperparameters(self): # used only for Adaptive Particle Swarm Optimization
-        self.evaluateEvolutionStateAndAdaptHyperparameters()
-        with open('history_evolutionary_factor_f.npy', 'wb') as f:
-            np.save( f, self.history_f)
-        with open('history_c1.npy', 'wb') as f:
-            np.save( f, self.history_c1)
-        with open('history_c2.npy', 'wb') as f:
-            np.save( f, self.history_c2)
-        with open('history_w.npy', 'wb') as f:
-            np.save( f, self.history_w)
-        with open('history_mu.npy', 'wb') as f:
-            np.save( f, self.history_mu)
-            
-    def APSOSavePartialHyperparametersHistory(self):
-        with open('history_evolutionary_factor_f_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.history_f[0:self.iteration_number])
-        with open('history_c1_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.history_c1[0:self.iteration_number])
-        with open('history_c2_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.history_c2[0:self.iteration_number])
-        with open('history_w_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.history_w[0:self.iteration_number])
-        with open('history_mu_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.history_mu[0:self.iteration_number])
-            
-    def multiSwarmSaveHistoryBestPositionsAndBestFunctionValues(self):
-        with open('history_subswarm_optimum_position_and_optimum_function_values.npy', 'wb') as f:
-            np.save( f, self.history_subswarm_optimum_position_and_optimum_function_values)
-            
-    def multiSwarmSavePartialHistoryBestPositionsAndBestFunctionValues(self):
-        with open('history_subswarm_optimum_position_and_optimum_function_values_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.history_subswarm_optimum_position_and_optimum_function_values[0:self.iteration_number,:,:])
-    
+    def lastAdaptationOfHyperparameters(self):
+        if (self.name=="Adaptive Particle Swarm Optimization"):
+            self.evaluateEvolutionStateAndAdaptHyperparameters()
+        if (self.name=="FST-PSO"):
+            self.FSTPSOAdaptationOfHyperparameters()
+        self.number_of_adaptations = self.number_of_iterations
+
+    def getHistoryOfQuantities(self):
+        # for each array the first dimension is the iteration, the second one (if present) is the particle.
+        # The hyperparameters are adapted after each iteration, just before the next one:
+        # during the run, their arrays have one iteration less than the velocity
+        number_of_explored_iterations       = self.iteration_number+1
+        quantities                          = {}
+        quantities["velocity"]              = self.history_velocity[0:number_of_explored_iterations]
+        if (self.use_multiple_swarms==True):
+            quantities["subswarm_index"]    = self.history_subswarm_index[0:number_of_explored_iterations]
+        if (self.name=="Adaptive Particle Swarm Optimization"):
+            quantities["evolutionary_factor_f"] = self.history_f [0:self.number_of_adaptations]
+            quantities["w"]                 = self.history_w [0:self.number_of_adaptations]
+            quantities["c1"]                = self.history_c1[0:self.number_of_adaptations]
+            quantities["c2"]                = self.history_c2[0:self.number_of_adaptations]
+            quantities["mu"]                = self.history_mu[0:self.number_of_adaptations]
+        if (self.name=="FST-PSO"):
+            quantities["Phi"]               = self.Phi_FSTPSO  [:,0:self.number_of_adaptations].T
+            quantities["delta"]             = self.delta_FSTPSO[:,0:self.number_of_adaptations].T
+            quantities["w"]                 = self.w_FSTPSO    [:,0:self.number_of_adaptations].T
+            quantities["c1"]                = self.c1_FSTPSO   [:,0:self.number_of_adaptations].T
+            quantities["c2"]                = self.c2_FSTPSO   [:,0:self.number_of_adaptations].T
+            quantities["L"]                 = self.L_FSTPSO    [:,0:self.number_of_adaptations].T
+            quantities["U"]                 = self.U_FSTPSO    [:,0:self.number_of_adaptations].T
+        return quantities
+
+    def saveVelocityAndSubswarmIndexInHistory(self):
+        for iparticle in range(0,self.number_of_samples_per_iteration):
+            self.history_velocity[self.iteration_number,iparticle,:] = self.samples[iparticle].velocity[:]
+        if (self.use_multiple_swarms==True):
+            self.history_subswarm_index[self.iteration_number,:]     = self.subswarm_index_of_particle[:]
+
     def computePhiFSTPSO(self,iparticle):
         # normalized improvement as described in M. Nobile et al., Swarm and Evolutionary Computation 39 (2018) 70–85
         # updated to follow the definition of version FST-PSO2b of their library
@@ -808,23 +829,6 @@ class ParticleSwarmOptimization(Optimizer):
                                             self.Phi_FSTPSO[iparticle,self.iteration_number]\
                                                )
 
-    def FSTPSOSavePartialHyperparametersHistory(self):    
-        # save all the adapted parameters
-        with open('history_FSTPSO_Phi_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.Phi_FSTPSO[:,0:self.iteration_number])
-        with open('history_FSTPSO_delta_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.delta_FSTPSO[:,0:self.iteration_number])
-        with open('history_FSTPSO_w_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.w_FSTPSO[:,0:self.iteration_number])
-        with open('history_FSTPSO_c1_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.c1_FSTPSO[:,0:self.iteration_number])
-        with open('history_FSTPSO_c2_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.c2_FSTPSO[:,0:self.iteration_number])
-        with open('history_FSTPSO_L_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.L_FSTPSO[:,0:self.iteration_number])
-        with open('history_FSTPSO_U_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
-            np.save( f, self.U_FSTPSO[:,0:self.iteration_number])
-            
     def FSTPSO_adapt_hyperparameters(self,delta,phi):
         # Dictionaries for the membership functions 
         phi_membership   = {                                                                              \
@@ -873,24 +877,6 @@ class ParticleSwarmOptimization(Optimizer):
         
         return w,c1,c2,L,U
         
-    def FSTPSOLastEvaluationAndDumpHyperparameters(self):
-        self.FSTPSOAdaptationOfHyperparameters()
-        # save all the adapted parameters
-        with open('history_FSTPSO_Phi.npy', 'wb') as f:
-            np.save( f, self.Phi_FSTPSO)
-        with open('history_FSTPSO_delta.npy', 'wb') as f:
-            np.save( f, self.delta_FSTPSO)
-        with open('history_FSTPSO_w.npy', 'wb') as f:
-            np.save( f, self.w_FSTPSO)
-        with open('history_FSTPSO_c1.npy', 'wb') as f:
-            np.save( f, self.c1_FSTPSO)
-        with open('history_FSTPSO_c2.npy', 'wb') as f:
-            np.save( f, self.c2_FSTPSO)
-        with open('history_FSTPSO_L.npy', 'wb') as f:
-            np.save( f, self.L_FSTPSO)
-        with open('history_FSTPSO_U.npy', 'wb') as f:
-            np.save( f, self.U_FSTPSO)
-    
     def updateSubswarmIndexOfParticles(self):
         # for each particle, store the index of the subswarm it belongs to
         self.subswarm_index_of_particle = np.zeros(self.number_of_samples_per_iteration,dtype=int)

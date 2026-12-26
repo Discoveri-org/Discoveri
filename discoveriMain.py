@@ -82,12 +82,10 @@ class optimizationRun:
 
         # initialize configuration number
         self.config_id                   = 0
-        self.starting_time               = 0.
         self.iterations_between_outputs  = iterations_between_outputs
         
         self.running_jobs                = []
         self.list_configurations         = []   
-        self.time_to_complete_iterations = []
         
         
         self.optimization_method         = optimization_method
@@ -179,19 +177,13 @@ class optimizationRun:
 
     def execute(self):
 
-        # create file to store all the simulation launched
-        with open('list_configurations.csv', 'w') as f:
-            pass
-
         self.output_manager.start()
-        self.starting_time               = time.time()
 
         for iteration in range(0,self.optimizer.number_of_iterations):
             self.output_manager.printStartOfIteration(iteration)
 
             # the positions explored at iteration = 0 are chosen when the optimizer is initialized
             if (iteration>0):
-                self.time_to_complete_iterations.append(time.time()-self.starting_time)
                 # generate new samples position to explore, store position history
                 self.optimizer.updateSamplesForExploration()
 
@@ -214,11 +206,6 @@ class optimizationRun:
                 # increase the configuration number
                 self.config_id           = self.config_id+1
 
-            # append on file the configurations that were launched in this iteration
-            with open('list_configurations.csv', 'a') as f:
-                for configuration in self.list_configurations:
-                    f.write(configuration)
-
             # Check if the simulations launched in this iteration have finished
             # and analyse all of them until all are finished
             # then, update the global optimum
@@ -226,36 +213,12 @@ class optimizationRun:
 
             # Diagnostic
             self.output_manager.printEndOfIteration(iteration)
-            if (iteration%self.iterations_between_outputs==0):
-                if (iteration>0):
-                    with open('history_particles_positions_and_function_values_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
-                        np.save( f, self.optimizer.history_samples_positions_and_function_values[0:iteration+1,:,:] )
-                    with open('time_to_complete_iterations_up_to_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
-                        np.save( f,np.asarray(self.time_to_complete_iterations[0:iteration+1]))
-                    if (self.optimizer.name=="Adaptive Particle Swarm Optimization"):
-                        self.optimizer.APSOSavePartialHyperparametersHistory()
-                    if (self.optimizer.name=="FST-PSO"):
-                        self.optimizer.FSTPSOSavePartialHyperparametersHistory()
-                    if(self.optimizer.use_multiple_swarms==True):
-                        self.optimizer.multiSwarmSavePartialHistoryBestPositionsAndBestFunctionValues()
+            if ((iteration+1)%self.iterations_between_outputs==0):
+                self.output_manager.writeOptimizerHistoryFile(self.optimizer.getHistoryOfQuantities())
 
-        self.time_to_complete_iterations.append(time.time()-self.starting_time)
-        self.time_to_complete_iterations = np.asarray(self.time_to_complete_iterations)
-
-        ######### Save all the optimization history
-
-        with open('history_particles_positions_and_function_values.npy', 'wb') as f:
-            np.save( f, self.optimizer.history_samples_positions_and_function_values )
-        with open('time_to_complete_iterations.npy', 'wb') as f:
-            np.save( f,self.time_to_complete_iterations)
-        if (self.optimizer.name=="Adaptive Particle Swarm Optimization"):
-            # execute one last evaluation of the evolutionary state and then save history of the hyperparameters
-            self.optimizer.APSOLastEvaluationAndDumpHyperparameters()
-        if (self.optimizer.name=="FST-PSO"):
-            # execute one last adaptation then save history of the hyperparameters
-            self.optimizer.FSTPSOLastEvaluationAndDumpHyperparameters()
-        if(self.optimizer.use_multiple_swarms==True):
-            self.optimizer.multiSwarmSaveHistoryBestPositionsAndBestFunctionValues()
+        # adapt the hyperparameters after the last iteration, then save all the history of the optimizer
+        self.optimizer.lastAdaptationOfHyperparameters()
+        self.output_manager.writeOptimizerHistoryFile(self.optimizer.getHistoryOfQuantities())
 
         self.output_manager.end()
 

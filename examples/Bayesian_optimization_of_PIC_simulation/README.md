@@ -101,7 +101,7 @@ configuration = { 'bunch_charge_pC':85.22, 'electron_bunch_delay_behind_laser_um
 ```
 
 This line is automatically added immediately after the marker ``# Configuration to simulate`` at the beginning of the input namelist.
-The namelist is structured to use the parameters defined in this dictionary at the start of the execution. In the process, a file called ``list_configurations.csv`` will store the parameter configuration associated to each directory ``Config_*``.
+The namelist is structured to use the parameters defined in this dictionary at the start of the execution. In the process, a file called ``optimization_history.csv`` will store the parameters and the function value associated to each directory ``Config_*``.
 
 Finally, the simulation is launched by executing the ``.sh`` file. The optimizer will periodically check if the log file of the launched simulation(s) ``smilei.log`` contains the word ``END``, which marks the end of the simulation. When this occurs, it will postprocess the simulation results using the provided postprocessing function, which will return the value of ``f`` associated to the parameter configuration explored by the simulation. When all the simulations for that optimization iteration are postprocessed, a new optimization iteration can start.
 

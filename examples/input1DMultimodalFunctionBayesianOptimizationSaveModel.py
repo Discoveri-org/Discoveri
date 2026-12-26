@@ -4,6 +4,7 @@
 
 import pickle
 import numpy as np
+import pandas as pd
 import os,sys
 import matplotlib.pyplot as plt 
 
@@ -93,8 +94,7 @@ if __name__ == '__main__':
         loaded_prediction_model = pickle.load(file)
     
     # load the optimization history
-    filename             = "history_particles_positions_and_function_values.npy" # complete history
-    history_particles_positions_and_function_values = np.load(filename)
+    history              = pd.read_csv("optimization_history.csv")
         
     # and use the surrogate model of bayesian optimization to have a reconstruction of the function to optimize
     n_grid_points        = 300
@@ -125,9 +125,9 @@ if __name__ == '__main__':
     # print the points sampled by the optimizer, remembering to the normalize the X points
     
     # positions sampled during the optimization run
-    X_sampled = np.reshape(history_particles_positions_and_function_values[:,:,0:number_of_dimensions],(number_of_iterations*number_of_samples_per_iteration,number_of_dimensions))
+    X_sampled = history[input_parameters_names[0]]
     # function values sampled during the optimization run
-    y_sampled = history_particles_positions_and_function_values[:,:,number_of_dimensions]
+    y_sampled = history["function_value"]
     
     plt.plot(X_sampled,y_sampled,"b.",label="sampled points")
     plt.xlabel("x");plt.ylabel("y")

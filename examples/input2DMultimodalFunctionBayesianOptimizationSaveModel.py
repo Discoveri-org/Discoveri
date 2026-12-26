@@ -4,6 +4,7 @@
 
 import pickle
 import numpy as np
+import pandas as pd
 import os,sys
 import matplotlib.pyplot as plt 
 
@@ -92,13 +93,12 @@ if __name__ == '__main__':
         loaded_prediction_model = pickle.load(file)
         
     # load the optimization history
-    filename             = "history_particles_positions_and_function_values.npy" # complete history
-    history_particles_positions_and_function_values = np.load(filename)
-    
+    history   = pd.read_csv("optimization_history.csv")
+
     # positions sampled during the optimization run
-    X_sampled = np.reshape(history_particles_positions_and_function_values[:,:,0:number_of_dimensions],(number_of_iterations*number_of_samples_per_iteration,number_of_dimensions))
+    X_sampled = history[input_parameters_names].to_numpy()
     # function values sampled during the optimization run
-    y_sampled = np.reshape(history_particles_positions_and_function_values[:,:,number_of_dimensions],(number_of_iterations*number_of_samples_per_iteration,1))
+    y_sampled = history["function_value"].to_numpy()
         
     n_grid_points = 200
     x_mesh = np.linspace(search_interval[0][0],search_interval[0][1],num=n_grid_points)

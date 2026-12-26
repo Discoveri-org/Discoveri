@@ -3,186 +3,130 @@
 
 import numpy as np
 import matplotlib.pyplot as plt
-import os,sys
+import pandas as pd
+import os
+
+plt.rcParams.update({"font.size":16,"legend.fontsize":11,"figure.autolayout":True})
+
+# the colors repeat after 10 curves, then change also the line style
+line_styles = ["-","--","-.",":"]
 
 ########## Read data of positions and function values
+# this script must be used in the folder of the optimization run, which can be still in progress
 
-starting_directory = os.getcwd()
+history                         = pd.read_csv("optimization_history.csv").sort_values("configuration")
 
-# find the name of the optimization history file to read
-filename = starting_directory+"/history_particles_positions_and_function_values.npy" # complete history
-if (os.path.isfile(filename)!=True): # the complete history file does not exist 
-    # find all files with partial history of optimization 
-    files_with_history = []
-    for file in os.listdir(starting_directory):
-        if (("history_particles_positions_and_function" in file) and ("iteration" in file)):
-            files_with_history.append(file)
-    files_with_history = sorted(files_with_history)
-    # pick the most recent one
-    filename = files_with_history[len(files_with_history)-1]
-    
-# Read data of positions and function values, extract number of dimensions, iterations and samples
-
-history_particles_positions_and_function_values = np.load(filename)
-
-number_of_iterations,num_particles,number_of_dimensions = np.shape(history_particles_positions_and_function_values)
-
-number_of_dimensions = np.size(history_particles_positions_and_function_values[0,0,:])-1
-
-number_of_samples_per_iteration    = np.size(history_particles_positions_and_function_values[0,:,0])
-
-iterations = np.linspace(0,number_of_iterations-1,num=number_of_iterations)
-
+# the columns with the coordinates are between the column "sample" and the column "function_value"
+columns                         = list(history.columns)
+input_parameters_names          = columns[columns.index("sample")+1:columns.index("function_value")]
+number_of_dimensions            = len(input_parameters_names)
+samples                         = np.unique(history["sample"])
+number_of_samples_per_iteration = len(samples)
+iterations                      = np.unique(history["iteration"])
 
 ########## Print optimum over all optimization history
-optimum_function_value       = np.amax(history_particles_positions_and_function_values[:,:,number_of_dimensions])
-index_optimum_function_value = np.argwhere(history_particles_positions_and_function_values[:,:,number_of_dimensions] == optimum_function_value)[0]
-optimum_position             = history_particles_positions_and_function_values[index_optimum_function_value[0],index_optimum_function_value[1],0:number_of_dimensions]
-best_configuration_number    = index_optimum_function_value[0]*number_of_samples_per_iteration+index_optimum_function_value[1]
+best_case                       = history.loc[history["function_value"].idxmax()]
 
-print("\n Optimum function value = ",optimum_function_value,", Found at position ",optimum_position," in Configuration ",best_configuration_number,"\n" )
-
+print("\n Optimum function value = ",best_case["function_value"],", found in configuration ",int(best_case["configuration"])," (iteration ",int(best_case["iteration"]),") at position:" )
+for name in input_parameters_names:
+    print(" ",name," = ",best_case[name])
 
 ########## Plot data from optimization history of the samples
 plt.ion()
 
 ###  plot the value of the function to optimize of all samples over the iterations
 plt.figure()
-for isample in range(0,number_of_samples_per_iteration):
-    plt.plot(iterations,history_particles_positions_and_function_values[:,isample,-1],marker='.',label="Sample "+str(isample))
+for isample in samples:
+    history_sample = history[history["sample"]==isample]
+    plt.plot(history_sample["iteration"],history_sample["function_value"],marker='.',linestyle=line_styles[(isample//10)%4],label="Sample "+str(isample))
 plt.ylabel("Function value")
 plt.xlabel("Iteration number")
 plt.legend()
 
 ### plot the convergence plot, i.e. the maximum value of the function to optimize (for the current iteration and for all the optimization history)
-optimizer_maximum_of_function_to_optimize                       = np.zeros(number_of_iterations)
-optimizer_maximum_of_function_to_optimize_for_this_iteration    = np.zeros(number_of_iterations)
-
-optimizer_maximum_of_function_to_optimize[0]                    = np.amax(history_particles_positions_and_function_values[0,:,number_of_dimensions])
-optimizer_maximum_of_function_to_optimize_for_this_iteration[0] = optimizer_maximum_of_function_to_optimize[0]
-
-
-for iteration in range(1,number_of_iterations):
-    optimizer_maximum_of_function_to_optimize[iteration]                    = np.amax(history_particles_positions_and_function_values[iteration,:,number_of_dimensions])
-    optimizer_maximum_of_function_to_optimize_for_this_iteration[iteration] = optimizer_maximum_of_function_to_optimize[iteration]
-    optimizer_maximum_of_function_to_optimize[iteration]                    = max(optimizer_maximum_of_function_to_optimize[iteration-1],optimizer_maximum_of_function_to_optimize[iteration])
+optimizer_maximum_for_this_iteration = history.groupby("iteration")["function_value"].max().to_numpy()
+optimizer_maximum_until_now          = np.fmax.accumulate(optimizer_maximum_for_this_iteration)
 
 plt.figure()
-plt.scatter(iterations,optimizer_maximum_of_function_to_optimize_for_this_iteration,label="Optimizer maximum at this iteration")
-plt.plot(iterations,optimizer_maximum_of_function_to_optimize,label="Optimizer maximum until now",marker='.')
+plt.scatter(iterations,optimizer_maximum_for_this_iteration,label="Optimizer maximum at this iteration")
+plt.plot(iterations,optimizer_maximum_until_now,label="Optimizer maximum until now",marker='.')
 plt.xlabel("Iteration number")
 plt.ylabel("Objective function value")
+plt.legend()
 
 # plot the best function value evolution as function of the number of function evaluations
 plt.figure()
-plt.scatter((iterations+1)*number_of_samples_per_iteration,optimizer_maximum_of_function_to_optimize_for_this_iteration,label="Optimizer maximum at this iteration")
-plt.plot((iterations+1)*number_of_samples_per_iteration,optimizer_maximum_of_function_to_optimize,label="Optimizer maximum until now",marker='.')
+plt.scatter(iterations*number_of_samples_per_iteration,optimizer_maximum_for_this_iteration,label="Optimizer maximum at this iteration")
+plt.plot(iterations*number_of_samples_per_iteration,optimizer_maximum_until_now,label="Optimizer maximum until now",marker='.')
 plt.xlabel("Number of function evaluations")
 plt.ylabel("Objective function value")
-
+plt.legend()
 
 ### plots used only in some special cases for the number of dimensions
 
 # optimization in a 1-dimensional parameter space
 if (number_of_dimensions==1):
-    
+
     # visualize how the samples move in the 1-dimensional space in the whole optimization history
     plt.figure()
-    for iparticle in range(0,num_particles):
-        plt.plot(iterations,history_particles_positions_and_function_values[:,iparticle,0],label="Particle "+str(iparticle),marker='.')
+    for isample in samples:
+        history_sample = history[history["sample"]==isample]
+        plt.plot(history_sample["iteration"],history_sample[input_parameters_names[0]],label="Sample "+str(isample),marker='.',linestyle=line_styles[(isample//10)%4])
     plt.xlabel("Iteration number")
-    plt.ylabel("Dimension 0")
+    plt.ylabel(input_parameters_names[0])
     plt.legend()
-    
-    # visualize the sampling of the function 
+
+    # visualize the sampling of the function
     plt.figure()
-    plt.scatter(history_particles_positions_and_function_values[:,:,0],history_particles_positions_and_function_values[:,:,1])
-    plt.xlabel("Dimension 0")
+    plt.scatter(history[input_parameters_names[0]],history["function_value"])
+    plt.xlabel(input_parameters_names[0])
     plt.ylabel("Function value")
-    plt.xlim()
 
 elif (number_of_dimensions==2):
-    
-    # visualize how the samples move in the 1-dimensional space in the whole optimization history
-    plt.figure()
-    for iparticle in range(0,num_particles):
-        plt.plot(history_particles_positions_and_function_values[:,iparticle,0],history_particles_positions_and_function_values[:,iparticle,1],label="Particle "+str(iparticle),marker='.')
-    plt.xlabel("Dimension 0")
-    plt.ylabel("Dimension 1")
-    plt.legend()
-    
-    # visualize the sampling of the function, the colorbar tells the function value    
-    plt.figure()
-    im=plt.scatter(history_particles_positions_and_function_values[:,:,0],history_particles_positions_and_function_values[:,:,1],c=history_particles_positions_and_function_values[:,:,2])
-    plt.xlabel("Dimension 0")
-    plt.ylabel("Dimension 1")
-    clb = plt.colorbar(im)
-    clb.ax.set_title('Function value')
-    plt.legend()
-    
-########## Read data of time needed to complete the iterations
-# find the name of the optimization history file to read
-filename_time = starting_directory+"/time_to_complete_iterations.npy" # complete history
-if (os.path.isfile(filename_time)!=True): # the complete history file does not exist 
-    # find all files with partial history of optimization 
-    files_with_time = []
-    for file in os.listdir(starting_directory):
-        if (("time" in file) and ("iteration" in file)):
-            files_with_time.append(file)
-    files_with_time = sorted(files_with_time)
-    # pick the most recent one
-    filename_time = files_with_time[len(files_with_time)-1]
 
-data_time_to_complete_iterations = np.load(filename_time)
+    # visualize how the samples move in the 2-dimensional space in the whole optimization history
+    plt.figure()
+    for isample in samples:
+        history_sample = history[history["sample"]==isample]
+        plt.plot(history_sample[input_parameters_names[0]],history_sample[input_parameters_names[1]],label="Sample "+str(isample),marker='.',linestyle=line_styles[(isample//10)%4])
+    plt.xlabel(input_parameters_names[0])
+    plt.ylabel(input_parameters_names[1])
+    plt.legend()
+
+    # visualize the sampling of the function, the colorbar tells the function value
+    plt.figure()
+    im = plt.scatter(history[input_parameters_names[0]],history[input_parameters_names[1]],c=history["function_value"])
+    plt.xlabel(input_parameters_names[0])
+    plt.ylabel(input_parameters_names[1])
+    plt.colorbar(im,label="Function value")
+
+########## Plot the time needed to complete the iterations
+time_to_complete_iterations_s = history.groupby("iteration")["time_s"].max().to_numpy()
+
 plt.figure()
-plt.plot(iterations,data_time_to_complete_iterations/3600.,marker=".")
+plt.plot(iterations,time_to_complete_iterations_s/3600.,marker=".")
 plt.xlabel("Number of iterations")
 plt.ylabel("Time lapsed [h]")
 
+########## Plot the optimization history of subswarms
+if os.path.isfile("optimizer_history.npz"):
+    optimizer_history = np.load("optimizer_history.npz")
 
-#### Plot the optimization history of subswarms
-# find the name of the optimization subswatm history file to read
-filename = starting_directory+"/history_subswarm_optimum_position_and_optimum_function_values.npy" # complete history
-if (os.path.isfile(filename)!=True): # the complete history file does not exist 
-    # find all files with partial history of optimization 
-    files_with_history = []
-    for file in os.listdir(starting_directory):
-        if (("history_subswarm_optimum_position_and_optimum_function_values" in file) and ("iteration" in file)):
-            files_with_history.append(file)
-    if (len(files_with_history)>=1):
-        files_with_history = sorted(files_with_history)
-        # pick the most recent one
-        filename = files_with_history[len(files_with_history)-1]
-    else:
-        filename = "subswarm history not available"
+    if ("subswarm_index" in optimizer_history):
+        # first dimension: iteration, second dimension: particle
+        subswarm_index                       = optimizer_history["subswarm_index"]
+        number_of_subswarms                  = np.amax(subswarm_index)+1
 
+        # use only the iterations present in both files
+        number_of_iterations_with_index      = np.shape(subswarm_index)[0]
+        history_subswarms                    = history[history["iteration"]<=number_of_iterations_with_index].copy()
+        history_subswarms["subswarm"]        = subswarm_index[history_subswarms["iteration"]-1,history_subswarms["sample"]]
 
-if (filename!="subswarm history not available"):
-    history_subswarm_optimum_position_and_optimum_function_values = np.load(filename)
-    number_of_subswarms = np.size(history_subswarm_optimum_position_and_optimum_function_values[0,:,0])
-    
-    subswarms_maximum_of_function_to_optimize                       = np.zeros(shape=(number_of_iterations,number_of_subswarms))
-    subswarms_maximum_of_function_to_optimize_for_this_iteration    = np.zeros(shape=(number_of_iterations,number_of_subswarms))
-
-    for iswarm in range(0,number_of_subswarms):
-        subswarms_maximum_of_function_to_optimize[0]                    = np.amax(history_subswarm_optimum_position_and_optimum_function_values[0,:,number_of_dimensions])
-        subswarms_maximum_of_function_to_optimize_for_this_iteration[0] = subswarms_maximum_of_function_to_optimize[0]
-
-
-        for iteration in range(1,np.size(history_subswarm_optimum_position_and_optimum_function_values[:,0,0])):
-            subswarms_maximum_of_function_to_optimize[iteration,iswarm]                    = history_subswarm_optimum_position_and_optimum_function_values[iteration,iswarm,number_of_dimensions]
-            subswarms_maximum_of_function_to_optimize_for_this_iteration[iteration,iswarm] = subswarms_maximum_of_function_to_optimize[iteration,iswarm]
-            subswarms_maximum_of_function_to_optimize[iteration,iswarm]                    = max(subswarms_maximum_of_function_to_optimize[iteration-1,iswarm],subswarms_maximum_of_function_to_optimize[iteration,iswarm])
-            
-    plt.figure()
-    for iswarm in range(0,number_of_subswarms):
-        plt.scatter(iterations,subswarms_maximum_of_function_to_optimize_for_this_iteration[:,iswarm],label="maximum at this iteration of subswarm "+str(iswarm))
-        plt.plot(iterations,subswarms_maximum_of_function_to_optimize[:,iswarm],label="maximum until now of subswarm "+str(iswarm),marker='.')
-        
-    plt.xlabel("Iteration number")
-    plt.ylabel("Function value")
-    
-    plt.legend()
-    
-    
-    
+        plt.figure()
+        for iswarm in range(0,number_of_subswarms):
+            subswarm_maximum_for_this_iteration = history_subswarms[history_subswarms["subswarm"]==iswarm].groupby("iteration")["function_value"].max()
+            line, = plt.plot(subswarm_maximum_for_this_iteration.index,np.fmax.accumulate(subswarm_maximum_for_this_iteration.to_numpy()),label="maximum until now of subswarm "+str(iswarm),marker='.')
+            plt.scatter(subswarm_maximum_for_this_iteration.index,subswarm_maximum_for_this_iteration,color=line.get_color(),label="maximum at this iteration of subswarm "+str(iswarm))
+        plt.xlabel("Iteration number")
+        plt.ylabel("Function value")
+        plt.legend()

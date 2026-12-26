@@ -1,6 +1,6 @@
 ##### Purpose     : definition of the class that manages the messages printed at screen and the output files
 
-import os,time
+import os,time,csv
 import numpy as np
 
 from generalUtilities import *
@@ -27,9 +27,15 @@ class outputManager:
 
         self.width_line                      = 78
         self.width_names                     = max([len(name) for name in self.input_parameters_names+["function_value"]])
+        self.name_history_file               = os.path.join(self.starting_directory,"optimization_history.csv")
+        self.name_optimizer_history_file     = os.path.join(self.starting_directory,"optimizer_history.npz")
 
     def start(self):
         self.starting_time = time.time()
+        # do not overwrite the results of simulations
+        if ( (self.use_test_function==False) and (os.path.isfile(self.name_history_file)) ):
+            raise FileExistsError(self.starting_directory+" already contains an optimization run.")
+        self.writeRowInHistoryFile(["configuration","iteration","sample"]+self.input_parameters_names+["function_value","status","time_s"],mode="w")
         self.printTitle("Start of the optimization run in "+self.starting_directory)
 
     def printLine(self,line=""):
@@ -73,6 +79,11 @@ class outputManager:
                 self.printCoordinates(position,number_of_spaces=13)
                 self.printLine()
 
+        # repr is used to write all the digits of the numbers
+        coordinates = [repr(float(coordinate)) for coordinate in position]
+        time_s      = round(time.time()-self.starting_time,3)
+        self.writeRowInHistoryFile([configuration_id,iteration+1,isample]+coordinates+[repr(float(function_value)),"finished",time_s],mode="a")
+
         if (function_value>self.best_function_value):
             self.best_function_value   = function_value
             self.best_position         = np.array(position)
@@ -110,6 +121,18 @@ class outputManager:
             self.printLine(title)
             self.printBestCase()
             self.best_case_changed = False
+
+    def writeRowInHistoryFile(self,row,mode):
+        with open(self.name_history_file,mode,newline="") as history_file:
+            csv.writer(history_file,lineterminator="\n").writerow(row)
+
+    def writeOptimizerHistoryFile(self,quantities):
+        # quantities is a dictionary of arrays, empty for the optimizers that do not need this file
+        if (len(quantities)>0):
+            # write a temporary file first, to always have a complete file if the run is interrupted
+            name_temporary_file = self.name_optimizer_history_file.replace(".npz","_temporary.npz")
+            np.savez(name_temporary_file,**quantities)
+            os.replace(name_temporary_file,self.name_optimizer_history_file)
 
     def end(self):
         number_of_evaluations = self.number_of_iterations*self.number_of_samples_per_iteration

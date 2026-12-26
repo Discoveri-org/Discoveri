@@ -60,7 +60,7 @@ At the moment the available options are:
 - `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
 - `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
 - `search_interval`(list of `number_of_dimensions` lists of 2 elements): in this list, the inferior and superior boundaries of the parameter space to explore (where the different `X` will always belong). The boundaries for each dimension of the explored parameter space must be provided. 
-- `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the output files.
+- `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the file `optimizer_history.npz`. The results in `optimization_history.csv` are always written as soon as they are available.
 - `iterations_between_prints`(integer, default 1): number of iterations between the messages printed at screen. In a printed iteration, the function value of each sample is printed as soon as it is available. At the end of the iteration, the best case found since the start of the run is printed. The last iteration is always printed.
 - `print_samples_coordinates`(default `False`): if `True`, also the position `X` of each sample is printed in the printed iterations.
 
@@ -91,6 +91,22 @@ The users must ensure that these parameters are coherent. e.g. the template job 
 
 
 The best simulation found until now can always be found through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
+
+### Output files
+
+The results of an optimization run are written in `starting_directory`:
+- `optimization_history.csv`: a row for each evaluation of `f(X)`, added as soon as its result is available. The columns are:
+  - `configuration`: identification number of the evaluation. If simulations are used, their folder has the same number, e.g. `Config_id_0000012`;
+  - `iteration`: iteration number, starting from 1;
+  - `sample`: index of the sample in the iteration, starting from 0;
+  - a column for each element of `X`, with the names in `input_parameters_names`;
+  - `function_value`: the value of `f(X)`;
+  - `status`: `finished` if the evaluation is completed;
+  - `time_s`: time in seconds from the start of the optimization run.
+- `optimizer_history.npz`: used only by the variants of Particle Swarm Optimization. It contains arrays, whose first dimension is the iteration and second dimension (if present) is the particle: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`).
+
+These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits; to read them exactly, use `pandas.read_csv("optimization_history.csv",float_precision="round_trip")`.
+An optimization run with simulations cannot be started in a folder that already contains an `optimization_history.csv`.
 
 ### Available optimization methods and their hyperparameters
 Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.
@@ -164,9 +180,10 @@ Optimizer hyperparameters:
 In the folder `postprocessing_scripts` several scripts are available to have an insight on the optimization run(s) made with ``:Discoveri``:
 - `readAndPlotOptimizationHistory`: Probably the first script that should be used to have an overview of an optimization run. This script must be used inside the folder of the optimization run to analyse. The script tells the best position `X` found by the run, the corresponding value of the function `f(X)` and the corresponding id of the function evaluation. This is particularly useful if you want to postprocess in detail the outputs in the simulation folder with this id.
 The script also plots the evolution of the best function value found during the optimization run, by all the optimizer, by each sample, as function the time needed to perform the iterations, or of the number of iterations, all in different figures. In case the `number_of_dimensions` is equal to 1 or 2, additional visualizations will be plotted.
-- `extractAllData`: to be used in a folder containing the folders of one or more optimization runs. The script extract all the datas (positions `X` and function values `f(X)`) explored during the optimization, stores them in a unique `pandas.DataFrame` and plots the `seaborn.pairplot` of these data. Having all the data in a single `DataFrame` is particularly useful if one wants to use machine learning techniques to create a surrogate model of `f(X)`.
+- `extractAllData`: to be used in a folder containing the folders of one or more optimization runs. The script extract all the datas (positions `X` and function values `f(X)`) explored during the optimization, stores them in a unique `pandas.DataFrame`, saves it in the file `data_optimizations.csv` and plots the `seaborn.pairplot` of these data. Having all the data in a single `DataFrame` is particularly useful if one wants to use machine learning techniques to create a surrogate model of `f(X)`.
 - `compareOptimizationHistories.py`: to be used in a folder containing the folders of two or more optimization runs. The script will plot the convergence plot of the optimization runs in the folder where it was called. The average best function value and the standard deviation of the best function values found by the runs will be plotted. This is useful to compare different sets of runs, e.g. performed with a different optimizer, because multiple runs are necessary to study the statistical behavior of the different optimizers for a given problem.
 - `readAndPlotAdaptiveParticleSwarmOptimizationHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"Adaptive Particle Swarm Optimization"`. The script plots the evolution of the hyperparameters (inertia weight, evolutionary factor, acceleration coefficients) that are computed and tuned automatically by this optimizer at each iteration.
 - `readAndPlotFSTPSOHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"FST-PSO"`. The script plots the evolution of the hyperparameters (inertia weight, acceleration coefficients, minimum and maximum absolute value for velocity) as well as the parameters delta and Phi that are computed aby this optimizer at each iteration.
+- `convertOldOutputFiles.py`: to be used inside the folder of an optimization run performed with an old version of ``:Discoveri``, which used `.npy` output files. The script writes the same data in `optimization_history.csv` and `optimizer_history.npz`, to use the other scripts.
   
   
