@@ -23,7 +23,8 @@
 If ``Discoveri`` is used to optimize the result of ``Smilei`` simulations, then also the postprocessing library `happi` will be necessary.
 
 ### Automatic tests
-The tests can be launched with the command `pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, and do not need ``Smilei``.
+The tests in the folder `tests` are launched automatically by GitHub at each push and for each pull request, as defined in `.github/workflows/tests.yml`.
+They can also be launched with the command `python3 -m pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, and do not need ``Smilei``.
 
 ### Contributors
 Francesco Massimo (LPGP, CNRS, Université Paris Saclay) started the repository, 
@@ -108,7 +109,7 @@ The results of an optimization run are written in `starting_directory`:
   - `time_s`: time in seconds from the start of the optimization run.
 - `optimizer_history.npz`: used only by the variants of Particle Swarm Optimization. It contains arrays, whose first dimension is the iteration and second dimension (if present) is the particle: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`).
 
-These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits; to read them exactly, use `pandas.read_csv("optimization_history.csv",float_precision="round_trip")`.
+These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits.
 An optimization run with simulations cannot be started in a folder that already contains an `optimization_history.csv`.
 
 ### Available optimization methods and their hyperparameters
