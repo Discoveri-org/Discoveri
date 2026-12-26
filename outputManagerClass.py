@@ -1,0 +1,106 @@
+##### Purpose     : definition of the class that manages the messages printed at screen and the output files
+
+import os,time
+import numpy as np
+
+from generalUtilities import *
+
+class outputManager:
+    def __init__(self,starting_directory="",input_parameters_names=[],number_of_iterations=1,number_of_samples_per_iteration=1,\
+                 use_test_function=True,iterations_between_prints=1,print_samples_coordinates=False):
+
+        self.starting_directory              = starting_directory
+        self.input_parameters_names          = input_parameters_names
+        self.number_of_iterations            = number_of_iterations
+        self.number_of_samples_per_iteration = number_of_samples_per_iteration
+        self.use_test_function               = use_test_function
+        self.iterations_between_prints       = iterations_between_prints
+        self.print_samples_coordinates       = print_samples_coordinates
+
+        self.starting_time                   = 0.
+
+        # best case found until now
+        self.best_function_value             = float('-inf')
+        self.best_position                   = None
+        self.best_configuration_id           = None
+        self.best_case_changed               = False # True if the best case changed after the last time it was printed
+
+        self.width_line                      = 78
+        self.width_names                     = max([len(name) for name in self.input_parameters_names+["function_value"]])
+
+    def start(self):
+        self.starting_time = time.time()
+        self.printTitle("Start of the optimization run in "+self.starting_directory)
+
+    def printLine(self,line=""):
+        # the text is written immediately, also when the output is redirected to a file
+        print(line,flush=True)
+
+    def printTitle(self,title):
+        self.printLine()
+        self.printLine("="*self.width_line)
+        self.printLine(" "+title)
+        self.printLine("="*self.width_line)
+
+    def printQuantity(self,name,value,number_of_spaces):
+        self.printLine(" "*number_of_spaces+name.ljust(self.width_names)+" = "+value)
+
+    def printCoordinates(self,position,number_of_spaces):
+        for name,coordinate in zip(self.input_parameters_names,position):
+            self.printQuantity(name,"{:.6g}".format(coordinate),number_of_spaces)
+
+    def elapsedTimeToPrint(self):
+        # hours:minutes:seconds from the start of the optimization run
+        elapsed_seconds = int(time.time()-self.starting_time)
+        return "{:02d}:{:02d}:{:02d}".format(elapsed_seconds//3600,(elapsed_seconds//60)%60,elapsed_seconds%60)
+
+    def isIterationToPrint(self,iteration):
+        # the last iteration is always printed
+        return ( ((iteration+1)%self.iterations_between_prints==0) or (iteration+1==self.number_of_iterations) )
+
+    def printStartOfIteration(self,iteration):
+        if self.isIterationToPrint(iteration):
+            self.printTitle("Iteration "+str(iteration+1)+" / "+str(self.number_of_iterations))
+
+    def recordEvaluation(self,iteration,isample,position,function_value):
+        # called after each evaluation of the function to optimize
+        configuration_id   = iteration*self.number_of_samples_per_iteration+isample
+        configuration_name = getConfigurationName(configuration_id)
+
+        if self.isIterationToPrint(iteration):
+            self.printLine("  "+self.elapsedTimeToPrint()+"   "+configuration_name+"   function_value = {:.6g}".format(function_value))
+            if (self.print_samples_coordinates==True):
+                self.printCoordinates(position,number_of_spaces=13)
+                self.printLine()
+
+        if (function_value>self.best_function_value):
+            self.best_function_value   = function_value
+            self.best_position         = np.array(position)
+            self.best_configuration_id = configuration_id
+            self.best_case_changed     = True
+
+    def printBestCase(self):
+        self.printQuantity("function_value","{:.6g}".format(self.best_function_value),number_of_spaces=3)
+        if (self.use_test_function==True):
+            self.printQuantity("configuration",getConfigurationName(self.best_configuration_id),number_of_spaces=3)
+        else:
+            self.printQuantity("folder",os.path.join(self.starting_directory,getConfigurationName(self.best_configuration_id)),number_of_spaces=3)
+        self.printCoordinates(self.best_position,number_of_spaces=3)
+
+    def printEndOfIteration(self,iteration):
+        if (self.isIterationToPrint(iteration) and (self.best_position is not None)):
+            title = " Best case up to iteration "+str(iteration+1)
+            if (self.best_case_changed==True):
+                title = title+"  (NEW)"
+            self.printLine()
+            self.printLine(title)
+            self.printBestCase()
+            self.best_case_changed = False
+
+    def end(self):
+        number_of_evaluations = self.number_of_iterations*self.number_of_samples_per_iteration
+        self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+str(number_of_evaluations)+" evaluations | "+self.elapsedTimeToPrint())
+        if (self.best_position is not None):
+            self.printLine(" Best case, found at iteration "+str(self.best_configuration_id//self.number_of_samples_per_iteration+1))
+            self.printBestCase()
+        self.printLine("="*self.width_line)
