@@ -72,7 +72,7 @@ class jobManager:
 
     def prepareOneSimulationDirectory( self, config_id, input_parameters, number_of_dimensions ):
         # create and fill directory with simulation
-        directory = self.starting_directory+"/Config_id_" +str(config_id).zfill(7)
+        directory = os.path.join(self.starting_directory,getConfigurationName(config_id))
         os.makedirs(directory)
         if (self.use_test_function==False):
             os.chdir(directory)
@@ -90,16 +90,14 @@ class jobManager:
         
     def launchSimulation( self, config_id, input_parameters):
         
-        print("\n - Preparing directory for Config_id="+str(config_id).zfill(7))
         # prepare the simulation directory
         new_simulation_directory, configuration_parameters = self.prepareOneSimulationDirectory( config_id,input_parameters,np.size(input_parameters) )
         
         if (self.use_test_function==False):
-            print("\n - Launching simulation for Config_id="+str(config_id).zfill(7))
             # launch the simulation
             exit_code = os.system(self.command_to_launch_jobs)
             if (exit_code!=0):
-                print("WARNING: the command to launch the simulation in "+new_simulation_directory+" returned an error.")
+                print("WARNING: the command to launch the simulation in "+new_simulation_directory+" returned an error.",flush=True)
             # go back to the starting directory
             os.chdir(self.starting_directory)
         
@@ -140,13 +138,14 @@ class jobManager:
                 namelist.write(newline)
 
 
-    def performFunctionEvaluations(self,optimizer,list_configurations,iteration):
+    def performFunctionEvaluations(self,optimizer,output_manager,list_configurations,iteration):
         if (self.use_test_function==True): # just evaluate a test function
             for isample in range(0,optimizer.number_of_samples_per_iteration):
                 # analyse the result, i.e. compute function value at new sample position
                 function_value = self.test_function(optimizer.samples[isample].position)
                 # update history array, and if function_value is better, update sample's best function_value and positon
                 optimizer.updateHistoryAndCheckIfFunctionValueIsBetter(iteration,isample,function_value)
+                output_manager.recordEvaluation(iteration,isample,optimizer.samples[isample].position,function_value)
         else: # function evaluations are made by postprocessing of simulations
             number_of_samples_per_iteration = optimizer.number_of_samples_per_iteration
             # create list of sample to keep track which ones are finished
@@ -156,7 +155,7 @@ class jobManager:
             ## while while running_simulations_ > 0: 
             while len(list_configurations)>0:
                 # periodically sleep and then check if the simulations finished
-                time.sleep(self.time_to_wait_for_iteration_results);printCheckingSamplesAtDatetime()
+                time.sleep(self.time_to_wait_for_iteration_results)
                 # loop on a copy of the list, because the finished simulations are removed from the original
                 for configuration in list_configurations.copy():
                     os.chdir(configuration.split(',', 1)[0]) # go inside the considered directory
@@ -173,6 +172,7 @@ class jobManager:
                                     function_value = self.simulation_postprocessing_function() #np.maximum(np.log(get_sqrtCharge_times_median_Energy_over_MAD_Energy()),0.)#get_average_bunch_energy()
                                     # update history array, and if function_value is better, update sample's best function_value and positon
                                     optimizer.updateHistoryAndCheckIfFunctionValueIsBetter(iteration,isample,function_value)
+                                    output_manager.recordEvaluation(iteration,isample,optimizer.samples[isample].position,function_value)
                                     # you can stop reading the log file of the simulation
                                     break
                     else: # file not existing, just keep checking the other directories

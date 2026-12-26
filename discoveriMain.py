@@ -26,6 +26,7 @@ import time
 # import libraries from this software
 from optimizerClasses import *
 from jobManagerClass import *
+from outputManagerClass import *
 from generalUtilities import *
 
 
@@ -37,7 +38,8 @@ class optimizationRun:
                  path_submission_script="", path_second_submission_script="",
                  optimization_method="", number_of_samples_per_iteration=1, number_of_dimensions=None, search_interval=[[0., 1.]],
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
-                 input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,**kwargs):
+                 input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,
+                 iterations_between_prints=1,print_samples_coordinates=False,**kwargs):
                  
         printLogo()
 
@@ -53,6 +55,9 @@ class optimizationRun:
             raise ValueError("number_of_dimensions is "+str(number_of_dimensions)+", but search_interval contains "+str(len(search_interval))+" intervals.")
         if ( (len(input_parameters_names)!=0) and (len(input_parameters_names)!=number_of_dimensions) ):
             raise ValueError("input_parameters_names must contain a name for each of the "+str(number_of_dimensions)+" dimensions.")
+
+        if (len(input_parameters_names)==0):
+            input_parameters_names = ["dimension_"+str(idim) for idim in range(0,number_of_dimensions)]
 
         # the function to optimize is the one provided by the user
         if (use_test_function is None):
@@ -73,7 +78,7 @@ class optimizationRun:
         if starting_directory is None:
             self.starting_directory = os.getcwd()
         else:
-            self.starting_directory = starting_directory
+            self.starting_directory = os.path.abspath(starting_directory)
 
         # initialize configuration number
         self.config_id                   = 0
@@ -93,7 +98,6 @@ class optimizationRun:
 
 
         # Initialize job manager object
-        print("\n Initializing the job manager")
         self.job_manager = jobManager( starting_directory = self.starting_directory, home_directory = home_directory, \
                                   command_to_launch_jobs = command_to_launch_jobs, \
                                   name_log_file_simulations = name_log_file_simulations, \
@@ -109,8 +113,6 @@ class optimizationRun:
                                   test_function=test_function,\
                                   simulation_postprocessing_function=simulation_postprocessing_function,\
                                   iterations_between_outputs=iterations_between_outputs )
-        
-        print("\n Initializing the optimizer\n\n")
 
         if (self.optimization_method   == "Random Search"):
             # initialize a Random Search
@@ -167,26 +169,29 @@ class optimizationRun:
             sys.exit()
 
 
-        
-        
+        # Initialize output manager object
+        self.output_manager = outputManager( starting_directory = self.starting_directory, input_parameters_names = input_parameters_names, \
+                                             number_of_iterations = number_of_iterations, \
+                                             number_of_samples_per_iteration = number_of_samples_per_iteration, \
+                                             use_test_function = use_test_function, \
+                                             iterations_between_prints = iterations_between_prints, \
+                                             print_samples_coordinates = print_samples_coordinates )
+
     def execute(self):
 
         # create file to store all the simulation launched
         with open('list_configurations.csv', 'w') as f:
             pass
 
-        print("\nSTART OF THE OPTIMIZATION RUN \n\n")
-
+        self.output_manager.start()
         self.starting_time               = time.time()
 
         for iteration in range(0,self.optimizer.number_of_iterations):
-            print("\n\n\n\n Iteration:", iteration+1,"/",self.optimizer.number_of_iterations)
+            self.output_manager.printStartOfIteration(iteration)
 
             # the positions explored at iteration = 0 are chosen when the optimizer is initialized
             if (iteration>0):
-                time_start_new_iteration = time.time()-self.starting_time
-                self.time_to_complete_iterations.append(time_start_new_iteration)
-                print("\n Total time lapsed from the start of the optimization = ",time_start_new_iteration," s\n\n\n" )
+                self.time_to_complete_iterations.append(time.time()-self.starting_time)
                 # generate new samples position to explore, store position history
                 self.optimizer.updateSamplesForExploration()
 
@@ -204,7 +209,7 @@ class optimizationRun:
                     self.list_configurations.append(new_simulation_directory+", "+configuration_parameters+" \n")
                 else: # samples are evaluated with a test function
                     configuration_parameters = self.job_manager.generateConfigurationToWriteOnNamelist(input_parameters,self.optimizer.number_of_dimensions)
-                    self.list_configurations.append("Configuration_id_"+str(self.config_id).zfill(5)+": "+configuration_parameters+" \n")
+                    self.list_configurations.append(getConfigurationName(self.config_id)+": "+configuration_parameters+" \n")
 
                 # increase the configuration number
                 self.config_id           = self.config_id+1
@@ -217,12 +222,11 @@ class optimizationRun:
             # Check if the simulations launched in this iteration have finished
             # and analyse all of them until all are finished
             # then, update the global optimum
-            self.job_manager.performFunctionEvaluations(self.optimizer,self.list_configurations,iteration)
+            self.job_manager.performFunctionEvaluations(self.optimizer,self.output_manager,self.list_configurations,iteration)
 
             # Diagnostic
-            self.optimizer.printOptimumFunctionValueAndOptimumPosition()
+            self.output_manager.printEndOfIteration(iteration)
             if (iteration%self.iterations_between_outputs==0):
-                self.optimizer.printSamplesPositions()
                 if (iteration>0):
                     with open('history_particles_positions_and_function_values_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
                         np.save( f, self.optimizer.history_samples_positions_and_function_values[0:iteration+1,:,:] )
@@ -235,23 +239,11 @@ class optimizationRun:
                     if(self.optimizer.use_multiple_swarms==True):
                         self.optimizer.multiSwarmSavePartialHistoryBestPositionsAndBestFunctionValues()
 
-        ######### Print all the optimization history
-
-        print("\n\n\n\n End of the optimization\n\n\n")
-        print("\n",self.optimizer.number_of_iterations," iterations were completed")
-        print("\n Total time for the optimization = ",time.time()-self.starting_time," s\n\n" )
         self.time_to_complete_iterations.append(time.time()-self.starting_time)
         self.time_to_complete_iterations = np.asarray(self.time_to_complete_iterations)
-        #print("\n Explored positions and function values during the optimization:")
-        #print("iteration | isample | particle position (number_of_dimensions columns) | function value")
-        #print(optimizer.history_samples_positions_and_function_values)
-
-        optimum_function_value,optimum_position,best_configuration_number = getOptimumPositionAndFunctionValueAfterOptimization(self.optimizer)
-        print("\n Optimum function value = ",optimum_function_value,", Found at position ",optimum_position," in Configuration ",best_configuration_number,"\n\n" )
 
         ######### Save all the optimization history
 
-        print("\n Saving optimization history and time lapsed")
         with open('history_particles_positions_and_function_values.npy', 'wb') as f:
             np.save( f, self.optimizer.history_samples_positions_and_function_values )
         with open('time_to_complete_iterations.npy', 'wb') as f:
@@ -264,10 +256,9 @@ class optimizationRun:
             self.optimizer.FSTPSOLastEvaluationAndDumpHyperparameters()
         if(self.optimizer.use_multiple_swarms==True):
             self.optimizer.multiSwarmSaveHistoryBestPositionsAndBestFunctionValues()
-        print("\n Optimization history and time lapsed saved")
-        print("\n\nEND OF THE OPTIMIZATION RUN")
-        print("\n\n\n")
-        
+
+        self.output_manager.end()
+
 def createOptimizationRun(*args,**kwargs):
     # the arguments are the same of the class optimizationRun
     return optimizationRun(*args,**kwargs)

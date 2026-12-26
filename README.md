@@ -60,7 +60,9 @@ At the moment the available options are:
 - `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
 - `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
 - `search_interval`(list of `number_of_dimensions` lists of 2 elements): in this list, the inferior and superior boundaries of the parameter space to explore (where the different `X` will always belong). The boundaries for each dimension of the explored parameter space must be provided. 
-- `iterations_between_outputs`(integer): number of iterations between outputs, i.e. the output files dump and some message prints at screen.
+- `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the output files.
+- `iterations_between_prints`(integer, default 1): number of iterations between the messages printed at screen. In a printed iteration, the function value of each sample is printed as soon as it is available. At the end of the iteration, the best case found since the start of the run is printed. The last iteration is always printed.
+- `print_samples_coordinates`(default `False`): if `True`, also the position `X` of each sample is printed in the printed iterations.
 
 - `random_seed`(integer, optional): seed of the random number generators. Two optimization runs with the same parameters and the same `random_seed` explore the same positions. By default, each run is different.
 

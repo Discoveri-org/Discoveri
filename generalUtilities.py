@@ -4,7 +4,6 @@
 
 import os,sys
 import time
-from datetime import datetime
 import numpy as np
 
 # these imports are necessary for the Bayesian Optimization
@@ -33,20 +32,9 @@ def printLogo():
     print("                                                                                  ")                                                                 
     
     
-def printCheckingSamplesAtDatetime():
-    # datetime object containing current date and time
-    now = datetime.now()
-    # dd/mm/YY H:M:S
-    dt_string = now.strftime("%d/%m/%Y %H:%M:%S")
-    print(r"\n ... Checking samples, date and time =", dt_string)
-        
-
-def getOptimumPositionAndFunctionValueAfterOptimization(optimizer):    
-    optimum_function_value       = np.amax(optimizer.history_samples_positions_and_function_values[:,:,optimizer.number_of_dimensions])
-    index_optimum_function_value = np.argwhere(optimizer.history_samples_positions_and_function_values[:,:,optimizer.number_of_dimensions] == optimum_function_value)[0]
-    optimum_position             = optimizer.history_samples_positions_and_function_values[index_optimum_function_value[0],index_optimum_function_value[1],0:optimizer.number_of_dimensions]
-    best_configuration_number    = index_optimum_function_value[0]*optimizer.number_of_samples_per_iteration+index_optimum_function_value[1]
-    return optimum_function_value,optimum_position,best_configuration_number
+def getConfigurationName(configuration_id):
+    # name of a configuration, and of its directory if the function to optimize is the result of a simulation
+    return "Config_id_"+str(configuration_id).zfill(7)
 
 
 # function to compute the evolutionary state in Adaptive Particle Swarm Optimization

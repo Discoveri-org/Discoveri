@@ -115,21 +115,6 @@ class Optimizer:
         self.history_samples_positions_and_function_values[iteration,isample,0:self.number_of_dimensions]     = self.samples[isample].position[:]
         self.history_samples_positions_and_function_values[iteration,isample,self.number_of_dimensions]       = function_value
     
-    def printOptimumFunctionValueAndOptimumPosition(self):
-        print("\n# Optimum value    found by the "+self.name+" = ",self.optimum_function_value)
-        print("\n# Optimum position found by the "+self.name+" = ",self.optimum_position)
-        
-    def printSamplesPositions(self):
-        #plt.figure(2)
-        #plt.colorbar()
-        print("\n")
-        self.printOptimumFunctionValueAndOptimumPosition()
-        for isample in range(self.number_of_samples_per_iteration):
-            position = self.samples[isample].position
-            print("\n=== Sample", isample) #, "Position:", position)
-            print("\n=== optimum position found by sample ",isample," until now: ",self.samples[isample].optimum_position)
-            print("\n=== optimum function value found by sample ",isample," until now: ",self.samples[isample].optimum_function_value)
-            
     def updateSampleOptimumFunctionValueAndOptimumPosition(self,iparticle,function_value,new_optimum_position):
         self.samples[iparticle].optimum_function_value  = function_value
         self.samples[iparticle].optimum_position[:]     = new_optimum_position[:]
@@ -139,7 +124,6 @@ class Optimizer:
         self.updateSamplePositionAndFunctionHistory(iteration,isample,function_value)
         # update the optimum value found by the individual swarm particle if necessary 
         sample = self.samples[isample]
-        print("\n ---> Sample", isample, "Position:", sample.position," --> function value at this iteration = ",function_value)
         if function_value>sample.optimum_function_value:
             self.updateSampleOptimumFunctionValueAndOptimumPosition(isample,function_value,sample.position[:])
             
@@ -194,9 +178,7 @@ class RandomSearch(Optimizer):
             random_sample          = RandomSearchSample(position) 
             self.samples.append(random_sample)
             self.total_sample_index = self.total_sample_index+1
-            print("\n ---> Sample", isample, "Position:", position)  
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
-        print("\n Random Search initialized")
         
     def pseudorandomlyExtractNewPositionsToExplore(self):
         for isample in range(0,self.number_of_samples_per_iteration):
@@ -251,16 +233,10 @@ class GridSearch(Optimizer):
         position_arrays_along_dimensions = [np.linspace(self.search_interval[idim][0], self.search_interval[idim][1], num=self.samples_per_dimension[idim]) for idim in range(self.number_of_dimensions)]
         mesh_grid       = np.meshgrid(*position_arrays_along_dimensions, indexing='ij')
         self.flat_mesh_grid  = np.array(mesh_grid).reshape(number_of_dimensions, -1).T; 
-        print("\nThe Grid Search will explore the following points:")
-        print(self.flat_mesh_grid)
-        
         for isample in range(0,self.number_of_samples_per_iteration):
             for idim in range(self.number_of_dimensions):
                 self.samples[isample].position[idim]=self.flat_mesh_grid[isample, idim] 
-            print("\n ---> Sample", isample, "Position:", self.samples[isample].position)  
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = self.samples[isample].position[:]
-            
-        print("\n Grid Search initialized")
     
     def updateSamplesForExploration(self):
         self.iteration_number = self.iteration_number+1
@@ -545,7 +521,6 @@ class ParticleSwarmOptimization(Optimizer):
             
             self.samples.append(particle)
                 
-            print("Particle", iparticle, "Position:", position)  
             self.history_samples_positions_and_function_values[0,iparticle,0:self.number_of_dimensions] = position[:]
             self.samples[iparticle].optimum_position[:]                                                 = position[:]
             del position, velocity
@@ -556,26 +531,19 @@ class ParticleSwarmOptimization(Optimizer):
             # second dimension: number of swarm
             # third dimension: the coordinates of the optimum position for that swarm at that iteration + the corresponding function value
             self.history_subswarm_optimum_position_and_optimum_function_values = np.zeros(shape=(self.number_of_iterations,self.number_of_subswarms,self.number_of_dimensions+1))
-            print("\nAssigning the swarm particles to subswarms")
             if (self.subswarms_distribution=="all_the_search_space"):
                 for iswarm in range(0,self.number_of_subswarms):
                     self.particles_indices_in_subswarm.append(np.asarray([iswarm*self.subswarm_size+iparticle for iparticle in range(0,self.subswarm_size) ]))
-                    print("Particles in subswarm ",iswarm,": ",self.particles_indices_in_subswarm[iswarm])
             elif (self.subswarms_distribution=="search_space_subdomains"):
                 for iswarm in range(0,self.number_of_subswarms):
                     self.particles_indices_in_subswarm.append(np.asarray([iswarm+iparticle*self.number_of_subswarms for iparticle in range(0,self.subswarm_size) ]))
-                    print("Particles in subswarm ",iswarm,": ",self.particles_indices_in_subswarm[iswarm])
-            
-            self.updateSubswarmIndexOfParticles()
-            
-        print("\n"+self.name+" initialized")
 
+            self.updateSubswarmIndexOfParticles()
             
     def updateParticlePositionAndVelocity(self):    
         
         if (self.name == "Particle Swarm Optimization"):
             self.w = self.w1-(self.w1-self.w2)/(self.number_of_iterations+1)*(self.iteration_number)
-            print("Inertia weight w = ",self.w)
         
         for iparticle in range(0,self.number_of_samples_per_iteration):
             
@@ -642,7 +610,6 @@ class ParticleSwarmOptimization(Optimizer):
                             self.samples[iparticle].position[idim] = self.search_interval[idim][1]
                    
         if ((self.use_multiple_swarms == True) and (self.subswarm_regrouping==True) and (self.iteration_number!=0) and ((self.iteration_number+1)%self.iterations_beween_subswarm_regrouping==0)):
-            print("Regrouping the subswarms")
             self.regroup_subswarms()
     
     def updateSamplesForExploration(self):
@@ -681,8 +648,6 @@ class ParticleSwarmOptimization(Optimizer):
 
         # simple evaluation of the evolutionary state, without the transition rule of the original paper
         self.evolutionary_state = evolutionary_state(self.f)
-        
-        dictionary_evolutionary_state_swarm = {1:"Exploration",2:"Exploitation",3:"Convergence",4:"Jumping Out"}
         
         # set inertia weight based on evolutionary factor f
         self.w = 1. / (1. + 1.5 * np.exp(-2.6 * self.f))
@@ -724,9 +689,6 @@ class ParticleSwarmOptimization(Optimizer):
         self.history_mu[self.iteration_number] = self.mu
         self.history_evolutionary_state.append(self.evolutionary_state)
         
-        print("\n",self.name,", f = ",self.f,"--> evolutionary state: ",dictionary_evolutionary_state_swarm[self.evolutionary_state],"; c1 = ",self.c1,"; c2 = ",self.c2,"; w = ",self.w,"; mu = ",self.mu,"\n")
-
-
         if ( (self.perturbation_global_best_particle==True) and ( self.evolutionary_state == 3) ): # if the swarm is at convergence and perturbation is activated
         
             # find the particle with worst function value
@@ -757,8 +719,6 @@ class ParticleSwarmOptimization(Optimizer):
             # do not change its velocity
             self.samples[index_worst_particle].position[:]                         = position_best_particle[:]
             self.samples[index_worst_particle].position[index_dimension_to_mutate] = candidate_mutated_coordinate
-            
-            print("Particle ",index_worst_particle," mutated to position ",self.samples[index_worst_particle].position[:])
 
     def APSOLastEvaluationAndDumpHyperparameters(self): # used only for Adaptive Particle Swarm Optimization
         self.evaluateEvolutionStateAndAdaptHyperparameters()
@@ -847,24 +807,7 @@ class ParticleSwarmOptimization(Optimizer):
                                             self.delta_FSTPSO[iparticle,self.iteration_number],\
                                             self.Phi_FSTPSO[iparticle,self.iteration_number]\
                                                )
-        # print all the adapted Parameters
-        print("FSTPSO parameters adapted.")
-        print("- delta  : ")
-        print(self.delta_FSTPSO[:,self.iteration_number])
-        print("- Phi  : ")
-        print(self.Phi_FSTPSO[:,self.iteration_number])
-        print("- w  : ")
-        print(self.w_FSTPSO[:,self.iteration_number])
-        print("- c1 : ")
-        print(self.c1_FSTPSO[:,self.iteration_number])
-        print("- c2 : ")
-        print(self.c2_FSTPSO[:,self.iteration_number])
-        print("- L  : ")
-        print(self.L_FSTPSO[:,self.iteration_number])
-        print("- U  : ")
-        print(self.U_FSTPSO[:,self.iteration_number])
-        print("")
-        
+
     def FSTPSOSavePartialHyperparametersHistory(self):    
         # save all the adapted parameters
         with open('history_FSTPSO_Phi_up_to_iteration_'+str(self.iteration_number).zfill(5)+'.npy', 'wb') as f:
@@ -965,7 +908,6 @@ class ParticleSwarmOptimization(Optimizer):
         random.shuffle(shuffled_particle_indices)
         for iswarm in range(0,self.number_of_subswarms):
             self.particles_indices_in_subswarm[iswarm] = np.asarray(shuffled_particle_indices[iswarm*self.subswarm_size:(iswarm+1)*self.subswarm_size])
-            print("Particles in subswarm ",iswarm,": ",self.particles_indices_in_subswarm[iswarm])
         self.updateSubswarmIndexOfParticles()
 
         for iparticle in range(0,self.number_of_samples_per_iteration):
@@ -1008,9 +950,6 @@ class ParticleSwarmOptimization(Optimizer):
                     else:
                         self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number,iswarm,:] = self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number-1,iswarm,:]
                 #sys.exit()
-            print("Optimum positions and optimum function values of the subswarms:")
-            print(self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number,:,:])
-            print("")
         
         # compute the worst function value for FSTO
         if (self.name == "FST-PSO"):
@@ -1058,10 +997,7 @@ class BayesianOptimization(Optimizer):
                 self.X[isample,idim] = position[idim]/self.search_interval_size[idim] # normalize data
             random_sample            = RandomSearchSample(position) 
             self.samples.append(random_sample)
-            print("\n ---> Sample", isample, "Position:", position)  
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
-        
-        print("\n Bayesian Optimization initialized")    
     
     def chooseNewPositionsToExplore(self):
         
