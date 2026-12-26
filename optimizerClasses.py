@@ -686,8 +686,9 @@ class ParticleSwarmOptimization(Optimizer):
         self.c2 = max(1.5, min(2.5, self.c2))
         
         if (self.c1 + self.c2) > 4.0:
-            self.c1 = 4.0 * (self.c1 / (self.c1 + self.c2))
-            self.c2 = 4.0 * (self.c2 / (self.c1 + self.c2))
+            sum_c1_c2 = self.c1 + self.c2
+            self.c1   = 4.0 * self.c1 / sum_c1_c2
+            self.c2   = 4.0 * self.c2 / sum_c1_c2
             
         # change the maximum speed following X. Li et al., Neurocomputing 447 (2021) 64–79, https://doi.org/10.1016/j.neucom.2021.03.077
         self.mu = (  1. / ( 1.+self.alpha*np.exp(-self.beta*self.f) ) )
