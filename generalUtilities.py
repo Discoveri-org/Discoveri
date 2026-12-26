@@ -105,7 +105,7 @@ def initializePredictiveModelForOptimization(number_of_samples_to_choose=1,numbe
     
     # number of points to test through the surrogate function when choosing new samples to draw
     default_number_of_tests           = number_of_dimensions*2000
-    number_of_tests                   = kwargs.get('num_tests', default_number_of_tests)
+    number_of_tests                   = kwargs.get('number_of_tests', default_number_of_tests)
     
     # nu parameter of the Matern Kernel if different from [0.5, 1.5, 2.5, np.inf] 
     # the optimizer may incur a considerably higher computational cost (appr. 10 times higher)
