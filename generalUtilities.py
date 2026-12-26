@@ -21,11 +21,11 @@ from sklearn.gaussian_process.kernels import ConstantKernel
 def printLogo():
     print("                                                                                  ")       
     print("             _____    _                                              _            ")  
-    print("         _  |  __ \  (_)                                            (_)           ")  
+    print(r"         _  |  __ \  (_)                                            (_)           ")
     print("        (_) | |  | |  _   ___    ___    ___   __   __   ___   _ __   _            ")  
-    print("         _  | |  | | | | / __|  / __|  / _ \  \ \ / /  / _ \ | '__| | |           ")  
-    print("        (_) | |__| | | | \__ \ | (__  | (_) |  \ V /  |  __/ | |    | |           ")  
-    print("            |_____/  |_| |___/  \___|  \___/    \_/    \___| |_|    |_|           ")
+    print(r"         _  | |  | | | | / __|  / __|  / _ \  \ \ / /  / _ \ | '__| | |           ")
+    print(r"        (_) | |__| | | | \__ \ | (__  | (_) |  \ V /  |  __/ | |    | |           ")
+    print(r"            |_____/  |_| |___/  \___|  \___/    \_/    \___| |_|    |_|           ")
     print("                                                                                  ")  
     print("           Data-driven Investigation through Simulations on Clusters              ")
     print("  for the Optimization of the physical Variables' Effects in Regimes of Interest  ")
@@ -38,7 +38,7 @@ def printCheckingSamplesAtDatetime():
     now = datetime.now()
     # dd/mm/YY H:M:S
     dt_string = now.strftime("%d/%m/%Y %H:%M:%S")
-    print("\n ... Checking samples, date and time =", dt_string)
+    print(r"\n ... Checking samples, date and time =", dt_string)
         
 
 def getOptimumPositionAndFunctionValueAfterOptimization(optimizer):    
@@ -162,7 +162,7 @@ def initializePredictiveModelForOptimization(number_of_samples_to_choose=1,numbe
     
     # now the kernel and the model 
     kernel                            = ConstantKernel(1.0, constant_value_bounds="fixed")*Matern(nu=nu,length_scale=length_scale,length_scale_bounds=length_scale_bounds) 
-    model                             = GaussianProcessRegressor(optimizer="fmin_l_bfgs_b",kernel=kernel)
+    model                             = GaussianProcessRegressor(optimizer="fmin_l_bfgs_b",kernel=kernel,normalize_y=True)
     XsamplesChosenWithSurrogateModel  = np.zeros(shape=(number_of_samples_to_choose, number_of_dimensions))
     
     

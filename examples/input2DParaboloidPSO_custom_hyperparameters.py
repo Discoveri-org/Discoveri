@@ -1,7 +1,7 @@
 # This example shows the use of Particle Swarm Optimization 
-# in an easy problem with a unique maximum, the same as in input2DParaboloidPSO.py,
+# in an easy problem with a unique maximum, the same as in input2DParaboloidPSO_default_hyperpatameters.py,
 # but with better hyperparameters. Note how this improves convergence compared 
-# to using default hyperparameters in input2DParaboloidPSO.py. 
+# to using default hyperparameters in input2DParaboloidPSO_default_hyperpatameters.py.
 
 import numpy as np
 import os,sys
@@ -75,6 +75,6 @@ if __name__ == '__main__':
                                                test_function                   = test_function,                   \
                                                iterations_between_outputs      = iterations_between_outputs,      \
                                                input_parameters_names          = input_parameters_names,          \
-                                               c1=c1.4,c2=c2,w1=w1,w2=w2)
+                                               c1=c1,c2=c2,w1=w1,w2=w2)
     # execute optimization run
     optimization_run.execute()

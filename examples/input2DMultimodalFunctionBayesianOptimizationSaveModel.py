@@ -15,8 +15,6 @@ sys.path.insert(0, path_discoveri)
 
 # import Discoveri class
 from discoveriMain import createOptimizationRun
-# import library to analyse Smilei simulation
-from toolsSmileiAnalysis import *
 
 
 ###########################################################################
@@ -43,7 +41,7 @@ use_test_function                  = True
 test_function                      = None
 simulation_postprocessing_function = None
 
-def my_test_function(x): # maximum near (4.5,4.5)
+def my_test_function(x): # maximum in (5.2,5.2)
     return np.sum(np.sinc(x-5.2))
     
 test_function                      = my_test_function
@@ -119,7 +117,7 @@ if __name__ == '__main__':
             y_sample              = y_mesh[j]/search_interval_size[1]
             sample_normalized     = (np.array([x_sample,y_sample])).reshape(1,2)
             # predict the value of the function with a surrogate model
-            predicted_function_value_mesh[i,j]      = loaded_prediction_model.predict(sample_normalized)
+            predicted_function_value_mesh[i,j]      = loaded_prediction_model.predict(sample_normalized)[0]
             sample                = np.array([x_mesh[i],y_mesh[j]])
             true_function_value_mesh[i,j] = my_test_function(sample)
            
@@ -128,7 +126,7 @@ if __name__ == '__main__':
     # especially in more than one dimension, you will need a lot of points to see something in this plot
     plt.ion()
     plt.figure(1)
-    plt.imshow(np.flipud(predicted_function_value_mesh),extent=[search_interval[0][0],search_interval[0][1],search_interval[1][0],search_interval[1][1]],aspect="auto",vmin=0,vmax=2)
+    plt.imshow(np.flipud(predicted_function_value_mesh.T),extent=[search_interval[0][0],search_interval[0][1],search_interval[1][0],search_interval[1][1]],aspect="auto",vmin=0,vmax=2)
     plt.xlabel("dim0");plt.ylabel("dim1")
     plt.title("Predicted function values")
     plt.colorbar()
@@ -138,7 +136,7 @@ if __name__ == '__main__':
     
     # plot the real function values
     plt.figure(2)
-    plt.imshow(np.flipud(true_function_value_mesh),extent=[search_interval[0][0],search_interval[0][1],search_interval[1][0],search_interval[1][1]],aspect="auto",vmin=0,vmax=2)
+    plt.imshow(np.flipud(true_function_value_mesh.T),extent=[search_interval[0][0],search_interval[0][1],search_interval[1][0],search_interval[1][1]],aspect="auto",vmin=0,vmax=2)
     plt.xlabel("dim0");plt.ylabel("dim1")
     plt.title("True function values")
     plt.colorbar()

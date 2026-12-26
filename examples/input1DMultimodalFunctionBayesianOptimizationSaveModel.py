@@ -15,8 +15,6 @@ sys.path.insert(0, path_discoveri)
 
 # import Discoveri class
 from discoveriMain import createOptimizationRun
-# import library to analyse Smilei simulation
-from toolsSmileiAnalysis import *
 
 
 ###########################################################################
@@ -112,7 +110,7 @@ if __name__ == '__main__':
         # of the sample normalized by search_interval_size[idim], i.e. the size of the search interval in that dimension
         sample = (np.array([x_mesh[i]/search_interval_size[0]])).reshape(1,1)
         # predict the value of the function with a surrogate model
-        function_value_mesh[i],std[i] = loaded_prediction_model.predict(sample,return_std=True)
+        function_value_mesh[i],std[i] = [result[0] for result in loaded_prediction_model.predict(sample,return_std=True)]
            
             
     # Plot    

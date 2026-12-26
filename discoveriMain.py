@@ -23,7 +23,6 @@ import random
 import numpy as np
 import os,sys
 import time
-from scipy.optimize import rosen
 # import libraries from this software
 from optimizerClasses import *
 from jobManagerClass import *
@@ -135,7 +134,7 @@ class optimizationRun:
         #                                                       **kwargs )
             
         else:
-            print("Error, the optimization_method must be either 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'PSO-TPME' or 'Adaptive Particle Swarm Optimization' \n")
+            print("Error, the optimization_method must be either 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'Adaptive Particle Swarm Optimization' or 'FST-PSO' \n")
             sys.exit()
 
 

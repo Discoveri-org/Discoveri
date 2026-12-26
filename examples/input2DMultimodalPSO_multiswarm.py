@@ -76,6 +76,6 @@ if __name__ == '__main__':
                                                test_function                   = test_function,                   \
                                                iterations_between_outputs      = iterations_between_outputs,      \
                                                input_parameters_names          = input_parameters_names,          \
-                                               c1=2.,c2=2.,w=0.6, use_multiple_swarms=use_multiple_swarms,subswarm_size=subswarm_size,subswarm_regrouping=True)
+                                               use_multiple_swarms=use_multiple_swarms,subswarm_size=subswarm_size,subswarm_regrouping=True)
     # execute optimization run
     optimization_run.execute()
