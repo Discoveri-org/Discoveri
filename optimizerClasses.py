@@ -83,6 +83,12 @@ class Optimizer:
         
         self.initialPrint(**kwargs)   
         
+    def checkHyperparameters(self,available_hyperparameters):
+        # raise an error if the user provided a hyperparameter that is not used by the optimizer
+        for hyperparameter in self.optimizer_hyperparameters:
+            if (hyperparameter not in available_hyperparameters):
+                raise ValueError("'"+hyperparameter+"' is not a hyperparameter of "+self.name+". Available hyperparameters: "+", ".join(available_hyperparameters)+".")
+
     def initialPrint(self,**kwargs):
         print("")
         print("Optimizer                                = ", self.name)
@@ -163,6 +169,8 @@ class Optimizer:
 class RandomSearch(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+        self.checkHyperparameters(["use_Halton_sequence"])
+
         self.sampler_for_position     = qmc.Halton(d=self.number_of_dimensions, scramble=True)
         self.total_sample_index       = 0
         self.random_position_sequence = self.sampler_for_position.random(n=self.number_of_samples_per_iteration*self.number_of_iterations)
@@ -212,6 +220,8 @@ class GridSearch(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
             
+        self.checkHyperparameters(["samples_per_dimension"])
+
         default_samples_per_dimension  = [self.number_of_samples_per_iteration]
         self.samples_per_dimension     = kwargs.get('samples_per_dimension', default_samples_per_dimension)
         
@@ -264,6 +274,15 @@ class ParticleSwarmOptimization(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
         
+        available_hyperparameters      = ["boundary_conditions"]
+        if (self.name=="Particle Swarm Optimization"):
+            available_hyperparameters += ["c1","c2","w","w1","w2","max_speed"]
+        elif (self.name=="Adaptive Particle Swarm Optimization"):
+            available_hyperparameters += ["c1","c2","w","perturbation_global_best_particle","mu_min","mu_max"]
+        if (self.name!="Adaptive Particle Swarm Optimization"):
+            available_hyperparameters += ["use_multiple_swarms","subswarm_size","subswarms_distribution","subswarm_regrouping","iterations_beween_subswarm_regrouping"]
+        self.checkHyperparameters(available_hyperparameters)
+
         if (self.number_of_samples_per_iteration < 2):
             print("ERROR: in any variant of Particle Swarm Optimization there should be at least two particles in the swarm,")
             print("i.e. number_of_samples_per_iteration must be at least equal to 2.")
@@ -313,6 +332,8 @@ class ParticleSwarmOptimization(Optimizer):
         # if "all_the_search_space", the subswarms will be distributed through the whole domain
         default_subswarms_distribution= "all_the_search_space"
         self.subswarms_distribution   = kwargs.get('subswarms_distribution', default_subswarms_distribution)
+        if ( (self.subswarms_distribution!="all_the_search_space") and (self.subswarms_distribution!="search_space_subdomains") ):
+            raise ValueError("subswarms_distribution can be either 'all_the_search_space' or 'search_space_subdomains'.")
         if (self.use_multiple_swarms==True):
             print("subswarms_distribution                   = ",self.subswarms_distribution )
         
@@ -1004,6 +1025,8 @@ class BayesianOptimization(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
         
+        self.checkHyperparameters(["number_of_tests","nu","length_scale","length_scale_bounds","xi"])
+
         # Implementation of Bayesian Optimization based on a Matern Kernel (see https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html)
         ### Define the regression model with a Gaussian process
         self.number_of_tests,self.nu,self.length_scale,self.length_scale_bounds,self.xi,\

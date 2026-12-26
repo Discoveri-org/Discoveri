@@ -87,7 +87,8 @@ The users must ensure that these parameters are coherent. e.g. the template job 
 
 
 ### Available optimization methods and their hyperparameters
-Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters. 
+Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.
+An error is raised if a hyperparameter that is not used by the chosen optimization technique is provided.
 
 - `"Grid Search"`: the arrays `X` of the `number_of_samples_per_iteration` samples are evenly distributed in each dimension `idim` between `search_interval[idim][0]` and `search_interval[idim][1]`, with `samples_per_dimension[idim]` samples.
 Optimizer hyperparameters:
@@ -140,7 +141,7 @@ Optimizer hyperparameters:
   - `w` (inertia weight, default value = `0.9`): same as in the `"Particle Swarm Optimization"`, but the value provided by the user is just the initial value of the inertia weight.
   - `boundary_conditions`: same as in the `"Particle Swarm Optimization"`.
   - `perturbation_global_best_particle` (default value = `True`): when `True` and the evolutionary state of the swarm is `Convergence`, the position of the best particle (the one with highest `f(X)`) is mutated adding a random perturbation drawn from a Gaussian distribution on one random coordinate (see original reference) and this new position is assigned to the worst particle of the swarm (the one with lowest `f(X)`). This feature allows the swarm to jump out of a local maximum more easily.
-  - `max_speed`: this hyperparameter is ignored in this version of PSO, since the maximum speed for the particles is adaptively changed following X. Li et al., Neurocomputing 447 (2021) 64–79, https://doi.org/10.1016/j.neucom.2021.03.077 . The ratio between the maximum speed in a given dimension and the `search_interval` size in that dimension is the value `mu`, which will be chosen within the interval [`mu_min`,`mu_max`]. The initial `mu` for the initial speed of the particles is `mu_max`.
+  - `max_speed`: this hyperparameter is not available in this version of PSO, since the maximum speed for the particles is adaptively changed following X. Li et al., Neurocomputing 447 (2021) 64–79, https://doi.org/10.1016/j.neucom.2021.03.077 . The ratio between the maximum speed in a given dimension and the `search_interval` size in that dimension is the value `mu`, which will be chosen within the interval [`mu_min`,`mu_max`]. The initial `mu` for the initial speed of the particles is `mu_max`.
   - `mu_min` (default value = `0.4`).
   - `mu_max` (default value = `0.7`), must be larger than `mu_min`.
 - `"FST-PSO"` (Fuzzy Self-Tuning PSO): at each iteration, the hyperparameters of each particle (`c1`,`c2`,`w`,`L`,`U`), where `L` and `U` are the minimum and maximum absolute values for the normalized velocity, are adapted following the set of fuzzy rules described in M. Nobile et al., Swarm and Evolutionary Computation 39 (2018) 70–85. This way the user only has to set the `boundary_conditions` of the optimizer.
