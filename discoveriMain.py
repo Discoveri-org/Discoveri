@@ -170,114 +170,70 @@ class optimizationRun:
         
         
     def execute(self):
-        
-        iteration              = 0
 
         # create file to store all the simulation launched
-        os.system("touch list_configurations.csv")
-        
+        with open('list_configurations.csv', 'w') as f:
+            pass
+
         print("\nSTART OF THE OPTIMIZATION RUN \n\n")
 
-        # execute first iteration with the initial particle positions
-        print("\n\n Iteration:", iteration+1,"/",self.optimizer.number_of_iterations,"\n\n\n")
+        self.starting_time               = time.time()
 
-        self.starting_time          = time.time()
-        new_simulation_directory    = None
-        configuration_parameters    = None
-        
-        ######### Perform a iteration = 0 to evaluate the function to optimise at the first random points
-
-        for isample in range(0,self.optimizer.number_of_samples_per_iteration):
-            input_parameters   = self.optimizer.samples[isample].position
-            if (self.job_manager.use_test_function==False): # samples are made of simulations
-                # launch the simulation corresponding to isample
-                new_simulation_directory, configuration_parameters = self.job_manager.launchSimulation(self.config_id,input_parameters)
-                # add simulation to list of jobs , store information for later use          
-                self.running_jobs.append(new_simulation_directory); 
-                self.list_configurations.append(new_simulation_directory+", "+configuration_parameters+" \n") 
-            else: # samples are evaluated with a test function
-                configuration_parameters = self.job_manager.generateConfigurationToWriteOnNamelist(input_parameters,self.optimizer.number_of_dimensions)
-                self.list_configurations.append("Configuration_id_"+str(self.config_id).zfill(5)+": "+configuration_parameters+" \n")    
-            # increase the configuration number
-            self.config_id = self.config_id+1      
-            
-  
-    
-        # append on file the configurations that were launched in this iteration
-        with open('list_configurations.csv', 'w') as f:
-            for configuration in self.list_configurations:
-                f.write(configuration)
-
-
-        # Check if the simulations launched in this iteration have finished
-        # and analyse all of them until all are finished 
-        # then, update the global optimum
-        self.job_manager.performFunctionEvaluations(self.optimizer,self.list_configurations,iteration)
-        #self.job_manager.checkAndAnalyseSimulations(self.optimizer,self.list_configurations,iteration)
-
-        #Diagnostic
-        self.optimizer.printOptimumFunctionValueAndOptimumPosition() 
-        if (iteration%self.iterations_between_outputs==0):
-            self.optimizer.printSamplesPositions()                 
-
-        ######### Optimization loop, iterations > 1
-
-        # Repeat until the last iteration
-        for iteration in range(1,self.optimizer.number_of_iterations):
+        for iteration in range(0,self.optimizer.number_of_iterations):
             print("\n\n\n\n Iteration:", iteration+1,"/",self.optimizer.number_of_iterations)
-            time_start_new_iteration = time.time()-self.starting_time
-            self.time_to_complete_iterations.append(time_start_new_iteration)
-            print("\n Total time lapsed from the start of the optimization = ",time_start_new_iteration," s\n\n\n" )
-    
-            self.running_jobs = []
-            self.list_configurations = []
-    
-            # generate new samples position to explore, store position history
-            self.optimizer.updateSamplesForExploration()
-    
-            # Launching the simulations - one simulation corresponding to each particle of the swarm
+
+            # the positions explored at iteration = 0 are chosen when the optimizer is initialized
+            if (iteration>0):
+                time_start_new_iteration = time.time()-self.starting_time
+                self.time_to_complete_iterations.append(time_start_new_iteration)
+                print("\n Total time lapsed from the start of the optimization = ",time_start_new_iteration," s\n\n\n" )
+                # generate new samples position to explore, store position history
+                self.optimizer.updateSamplesForExploration()
+
+            self.running_jobs            = []
+            self.list_configurations     = []
+
+            # Launching the simulations - one simulation corresponding to each sample
             for isample in range(0,self.optimizer.number_of_samples_per_iteration):
-                input_parameters   = self.optimizer.samples[isample].position
+                input_parameters         = self.optimizer.samples[isample].position
                 if (self.job_manager.use_test_function==False): # samples are made of simulations
                     # launch the simulation corresponding to isample
                     new_simulation_directory, configuration_parameters = self.job_manager.launchSimulation(self.config_id,input_parameters)
-                    # add simulation to list of jobs, store information for later use            
+                    # add simulation to list of jobs, store information for later use
                     self.running_jobs.append(new_simulation_directory)
-                    self.list_configurations.append(new_simulation_directory+", "+configuration_parameters+" \n") 
+                    self.list_configurations.append(new_simulation_directory+", "+configuration_parameters+" \n")
                 else: # samples are evaluated with a test function
                     configuration_parameters = self.job_manager.generateConfigurationToWriteOnNamelist(input_parameters,self.optimizer.number_of_dimensions)
-                    self.list_configurations.append("Configuration_id_"+str(self.config_id).zfill(5)+": "+configuration_parameters+" \n")       
-        
+                    self.list_configurations.append("Configuration_id_"+str(self.config_id).zfill(5)+": "+configuration_parameters+" \n")
+
                 # increase the configuration number
-                self.config_id = self.config_id+1
-    
+                self.config_id           = self.config_id+1
+
             # append on file the configurations that were launched in this iteration
             with open('list_configurations.csv', 'a') as f:
                 for configuration in self.list_configurations:
                     f.write(configuration)
-    
+
             # Check if the simulations launched in this iteration have finished
-            # and analyse all of them until all are finished 
-            # then, update swarm optimum
-            self.job_manager.performFunctionEvaluations(self.optimizer,self.list_configurations,iteration)    
-            #self.job_manager.checkAndAnalyseSimulations(self.optimizer,self.list_configurations,iteration)
-        
+            # and analyse all of them until all are finished
+            # then, update the global optimum
+            self.job_manager.performFunctionEvaluations(self.optimizer,self.list_configurations,iteration)
+
             # Diagnostic
-            self.optimizer.printOptimumFunctionValueAndOptimumPosition() 
+            self.optimizer.printOptimumFunctionValueAndOptimumPosition()
             if (iteration%self.iterations_between_outputs==0):
                 self.optimizer.printSamplesPositions()
-                with open('history_particles_positions_and_function_values_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
-                    np.save( f, self.optimizer.history_samples_positions_and_function_values[0:iteration+1,:,:] )
-                with open('time_to_complete_iterations_up_to_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
-                    np.save( f,np.asarray(self.time_to_complete_iterations[0:iteration+1]))
-                if (self.optimizer.name=="Adaptive Particle Swarm Optimization"):
-                    self.optimizer.APSOSavePartialHyperparametersHistory()
-                if (self.optimizer.name=="FST-PSO"):
-                    self.optimizer.FSTPSOSavePartialHyperparametersHistory()
-                if(self.optimizer.use_multiple_swarms==True):
-                    self.optimizer.multiSwarmSavePartialHistoryBestPositionsAndBestFunctionValues()
-              
-    
+                if (iteration>0):
+                    with open('history_particles_positions_and_function_values_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
+                        np.save( f, self.optimizer.history_samples_positions_and_function_values[0:iteration+1,:,:] )
+                    with open('time_to_complete_iterations_up_to_iteration_'+str(iteration).zfill(5)+'.npy', 'wb') as f:
+                        np.save( f,np.asarray(self.time_to_complete_iterations[0:iteration+1]))
+                    if (self.optimizer.name=="Adaptive Particle Swarm Optimization"):
+                        self.optimizer.APSOSavePartialHyperparametersHistory()
+                    if (self.optimizer.name=="FST-PSO"):
+                        self.optimizer.FSTPSOSavePartialHyperparametersHistory()
+                    if(self.optimizer.use_multiple_swarms==True):
+                        self.optimizer.multiSwarmSavePartialHistoryBestPositionsAndBestFunctionValues()
 
         ######### Print all the optimization history
 
