@@ -133,7 +133,8 @@ class jobManager:
             while len(list_configurations)>0:
                 # periodically sleep and then check if the simulations finished
                 time.sleep(self.time_to_wait_for_iteration_results);printCheckingSamplesAtDatetime()
-                for configuration in list_configurations:
+                # loop on a copy of the list, because the finished simulations are removed from the original
+                for configuration in list_configurations.copy():
                     os.chdir(configuration.split(',', 1)[0]) # go inside the considered directory
                     index_configuration = list_configurations.index(configuration)
                     isample             = samples_running_a_simulation[index_configuration]
