@@ -775,6 +775,10 @@ class ParticleSwarmOptimization(Optimizer):
         # normalized improvement as described in M. Nobile et al., Swarm and Evolutionary Computation 39 (2018) 70–85
         # updated to follow the definition of version FST-PSO2b of their library
         
+        # at the first iteration the particles have not moved yet
+        if (self.iteration_number == 0):
+            return 0.
+
         # compute distance_factor
         present_position                                   = self.samples[iparticle].position
         past_position                                      = self.history_samples_positions_and_function_values[self.iteration_number-1,iparticle,0:self.number_of_dimensions]
@@ -784,11 +788,7 @@ class ParticleSwarmOptimization(Optimizer):
         # compute improvement_factor
         function_improvement_factor = 0.
         present_function_value      = min(-self.history_samples_positions_and_function_values[self.iteration_number,iparticle,self.number_of_dimensions],-self.FSTPSO_worst_function_value)
-        past_function_value         = 0.
-        if (self.iteration_number == 0):
-            past_function_value     = -self.FSTPSO_worst_function_value
-        else:
-            past_function_value     = min(-self.history_samples_positions_and_function_values[self.iteration_number-1,iparticle,self.number_of_dimensions],-self.FSTPSO_worst_function_value) 
+        past_function_value         = min(-self.history_samples_positions_and_function_values[self.iteration_number-1,iparticle,self.number_of_dimensions],-self.FSTPSO_worst_function_value)
         
         if ( abs(self.optimum_function_value-self.FSTPSO_worst_function_value) == 0 ):
             print("ERROR: division by zero in Phi calculation.")

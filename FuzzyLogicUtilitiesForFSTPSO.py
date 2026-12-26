@@ -5,9 +5,10 @@ import numpy as np
 
 
 # Membership functions
+# phi is defined for a minimization: phi<0 if the function value improved, phi>0 if it worsened
 def membership_phi_worse(phi):
     phi = np.clip(phi,-1.,1.)
-    return np.maximum(-phi, 0)
+    return np.maximum(phi, 0)
 
 def membership_phi_same(phi):
     phi = np.clip(phi,-1.,1.)
@@ -18,7 +19,7 @@ def membership_phi_same(phi):
 
 def membership_phi_better(phi):
     phi = np.clip(phi,-1.,1.)
-    return np.maximum(phi, 0)
+    return np.maximum(-phi, 0)
 
 def membership_delta_same(delta, delta1, delta2):
     if delta <= delta1:
