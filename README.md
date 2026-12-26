@@ -62,6 +62,8 @@ At the moment the available options are:
 - `search_interval`(list of `number_of_dimensions` lists of 2 elements): in this list, the inferior and superior boundaries of the parameter space to explore (where the different `X` will always belong). The boundaries for each dimension of the explored parameter space must be provided. 
 - `iterations_between_outputs`(integer): number of iterations between outputs, i.e. the output files dump and some message prints at screen.
 
+- `random_seed`(integer, optional): seed of the random number generators. Two optimization runs with the same parameters and the same `random_seed` explore the same positions. By default, each run is different.
+
 #### Function to optimize
 
 - `use_test_function` (optional, by default deduced from the function that is provided): if `True`, the function `f(X)` to optimize, i.e. maximize, will be `test_function`. Otherwise, it will be `simulation_postprocessing_function`.

@@ -171,7 +171,7 @@ class RandomSearch(Optimizer):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
         self.checkHyperparameters(["use_Halton_sequence"])
 
-        self.sampler_for_position     = qmc.Halton(d=self.number_of_dimensions, scramble=True)
+        self.sampler_for_position     = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
         self.total_sample_index       = 0
         self.random_position_sequence = self.sampler_for_position.random(n=self.number_of_samples_per_iteration*self.number_of_iterations)
         
@@ -528,7 +528,7 @@ class ParticleSwarmOptimization(Optimizer):
             
             
         # use scrambled Halton sampler to extract initial positions
-        self.halton_sampler_position                 = qmc.Halton(d=self.number_of_dimensions, scramble=True)
+        self.halton_sampler_position                 = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
         self.halton_sampler_random_position          = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
 
         # Initialize each particle the swarm
@@ -1042,7 +1042,7 @@ class BayesianOptimization(Optimizer):
         
         
         # Initial sparse sample
-        self.halton_sampler_position   = qmc.Halton(d=self.number_of_dimensions, scramble=True)
+        self.halton_sampler_position   = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
         halton_sampler_random_position = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
         
         

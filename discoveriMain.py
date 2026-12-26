@@ -37,9 +37,14 @@ class optimizationRun:
                  path_submission_script="", path_second_submission_script="",
                  optimization_method="", number_of_samples_per_iteration=1, number_of_dimensions=None, search_interval=[[0., 1.]],
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
-                 input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,**kwargs):
+                 input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,**kwargs):
                  
         printLogo()
+
+        # all the random numbers used by the optimizers depend on these two generators
+        if (random_seed is not None):
+            random.seed(random_seed)
+            np.random.seed(random_seed)
 
         # the number of dimensions is the number of intervals in search_interval
         if (number_of_dimensions is None):
