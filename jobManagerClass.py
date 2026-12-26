@@ -85,10 +85,9 @@ class jobManager:
         # generate the line to insert in the input namelist to select the configuration to explore
         write_to_namelist = "configuration = { "
         
+        if (len(self.input_parameters_names)==0):
+            self.input_parameters_names = ["dimension_"+str(idim) for idim in range(0,number_of_dimensions)]
         input_params_names = self.input_parameters_names
-        if (len(input_params_names)==0):
-            for idim in range(0,number_of_dimensions):
-                input_params_names.append("dimension_"+str(idim))
         
         for i_parameter in range(0,len(input_params_names)):
             write_to_namelist = write_to_namelist + "'" + self.input_parameters_names[i_parameter]+  "':"
