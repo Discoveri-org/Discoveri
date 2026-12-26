@@ -1,7 +1,7 @@
 ##### Author      : Francesco Massimo (Laboratoire de Physique des Gaz et des Plasmas, CNRS)
 ##### Purpose     : definition of the class that manages the jobs
 
-import os,sys,time
+import os,sys,time,shutil
 
 from optimizerClasses import *
 #from toolsSmileiAnalysis import *
@@ -43,20 +43,42 @@ class jobManager:
                  self.test_function                              = test_function
                  self.simulation_postprocessing_function         = simulation_postprocessing_function
                  self.iterations_between_outputs                 = iterations_between_outputs
-                 
-                 
+
+                 if (self.use_test_function==False):
+                     # use absolute paths, because the simulations are prepared from their own directory
+                     self.path_executable                        = self.absolutePath(self.path_executable)
+                     self.path_input_namelist                    = self.absolutePath(self.path_input_namelist)
+                     self.path_submission_script                 = self.absolutePath(self.path_submission_script)
+                     self.path_second_submission_script          = self.absolutePath(self.path_second_submission_script)
+                     self.checkFilesNeededBySimulations()
+
+    def absolutePath(self,path_file):
+        # paths that are not provided remain empty
+        if (path_file=="") or (path_file==None):
+            return ""
+        return os.path.abspath(path_file)
+
+    def checkFilesNeededBySimulations(self):
+        # check before launching any simulation that all the files to copy in the simulation directories exist
+        for path_file in [self.path_input_namelist,self.path_submission_script,self.path_second_submission_script,self.path_executable]:
+            if (path_file!="") and (os.path.isfile(path_file)==False):
+                raise FileNotFoundError("the file "+path_file+" does not exist.")
+        if (self.path_input_namelist==""):
+            raise ValueError("path_input_namelist is not provided.")
+        # check that the parameters of each simulation can be written in the namelist
+        with open(self.path_input_namelist, "r") as file:
+            if ("# Configuration to simulate" not in file.read()):
+                raise ValueError("the namelist "+self.path_input_namelist+" must contain a line with '# Configuration to simulate'.")
+
     def prepareOneSimulationDirectory( self, config_id, input_parameters, number_of_dimensions ):
         # create and fill directory with simulation
         directory = self.starting_directory+"/Config_id_" +str(config_id).zfill(7)
         os.makedirs(directory)
         if (self.use_test_function==False):
             os.chdir(directory)
-            if (self.path_executable!="") and (self.path_executable!=None):
-                os.system("cp "+self.path_executable+" .")
-            os.system("cp "+self.path_submission_script+" .")
-            os.system("cp "+self.path_input_namelist+" .")
-            if (self.path_second_submission_script!="") and (self.path_second_submission_script!=None):
-                os.system("cp "+self.path_second_submission_script+" .")
+            for path_file in [self.path_executable,self.path_submission_script,self.path_input_namelist,self.path_second_submission_script]:
+                if (path_file!=""):
+                    shutil.copy(path_file,directory)
         
             # prepare namelist writing the parameter configuration 
             line_to_write_in_namelist = self.generateConfigurationToWriteOnNamelist(input_parameters,number_of_dimensions)
@@ -75,7 +97,9 @@ class jobManager:
         if (self.use_test_function==False):
             print("\n - Launching simulation for Config_id="+str(config_id).zfill(7))
             # launch the simulation
-            os.system(self.command_to_launch_jobs)
+            exit_code = os.system(self.command_to_launch_jobs)
+            if (exit_code!=0):
+                print("WARNING: the command to launch the simulation in "+new_simulation_directory+" returned an error.")
             # go back to the starting directory
             os.chdir(self.starting_directory)
         
