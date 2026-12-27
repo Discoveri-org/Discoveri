@@ -8,3 +8,4 @@ These Jupyter notebooks introduce the optimization methods available in ``:Disco
 | 2 | [Particle Swarm Optimization, Adaptive PSO and FST-PSO](02_particle_swarm_optimization.ipynb) | how a swarm of particles explores the search space, the effect of its hyperparameters, and two variants that change them automatically |
 | 3 | [Genetic Algorithm](03_genetic_algorithm.ipynb) | how a population of solutions evolves, how to fit data, and how to combine an optimizer with a classic fit |
 | 4 | [Covariance Matrix Adaptation Evolution Strategy (CMA-ES)](04_cma_es.ipynb) | how CMA-ES adapts the region where to search, how to find the phase of a laser beam from two images, and a comparison with the Gerchberg-Saxton algorithm |
+| 5 | [Bayesian Optimization](05_bayesian_optimization.ipynb) | how a model of the function is used to choose each evaluation, how to visualize the model in one and two dimensions, and when this method is the best choice |
