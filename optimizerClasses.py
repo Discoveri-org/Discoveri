@@ -1144,3 +1144,154 @@ class GeneticAlgorithm(Optimizer):
                 position[idim]     = position[idim]+normalized_displacement*search_interval_size[idim]
         # avoid positions outside the search interval due to the finite precision
         return np.clip(position,self.lower_limits,self.upper_limits)
+
+class CMAES(Optimizer):
+    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+        self.checkHyperparameters(["initial_step_size"])
+
+        # Covariance Matrix Adaptation Evolution Strategy,
+        # introduced in N. Hansen and A. Ostermeier, Evolutionary Computation 9, 159 (2001).
+        # The formulas and the default coefficients are those of N. Hansen, arXiv:1604.00772,
+        # without the optional negative weights.
+        #
+        # The samples are drawn from a Gaussian distribution, whose mean, step size and covariance matrix
+        # are adapted after each iteration using the best half of the samples.
+        # The distribution is defined in the normalized search space, where each coordinate is between 0 and 1.
+
+        if (self.number_of_samples_per_iteration < 4):
+            raise ValueError("number_of_samples_per_iteration must be at least equal to 4 for CMA-ES.")
+
+        default_initial_step_size       = 0.3
+        self.initial_step_size          = kwargs.get('initial_step_size', default_initial_step_size)
+        if ( (self.initial_step_size <= 0.) or (self.initial_step_size > 1.) ):
+            raise ValueError("initial_step_size must be larger than 0. and smaller than or equal to 1.")
+
+        print("\n -- hyperparameters used by the optimizer -- ")
+        print("initial_step_size                        = ",self.initial_step_size)
+        print("")
+
+        self.lower_limits               = np.array([interval[0] for interval in self.search_interval],dtype=float)
+        self.upper_limits               = np.array([interval[1] for interval in self.search_interval],dtype=float)
+
+        # weights of the best samples, in decreasing order
+        self.number_of_selected_samples = self.number_of_samples_per_iteration//2
+        ranks                           = np.arange(1,self.number_of_selected_samples+1)
+        weights                         = np.log((self.number_of_samples_per_iteration+1.)/2.)-np.log(ranks)
+        self.weights                    = weights/np.sum(weights)
+        # effective number of selected samples
+        self.mu_eff                     = 1./np.sum(self.weights**2)
+
+        # coefficients for the adaptation of the step size
+        self.c_sigma                    = (self.mu_eff+2.)/(self.number_of_dimensions+self.mu_eff+5.)
+        self.damping_sigma              = 1.+2.*max(0.,np.sqrt((self.mu_eff-1.)/(self.number_of_dimensions+1.))-1.)+self.c_sigma
+        # mean norm of a vector drawn from a Gaussian distribution with unit covariance matrix
+        self.mean_norm_random_vector    = np.sqrt(self.number_of_dimensions)*(1.-1./(4.*self.number_of_dimensions)+1./(21.*self.number_of_dimensions**2))
+
+        # coefficients for the adaptation of the covariance matrix
+        self.c_c                        = (4.+self.mu_eff/self.number_of_dimensions)/(self.number_of_dimensions+4.+2.*self.mu_eff/self.number_of_dimensions)
+        self.c_1                        = 2./((self.number_of_dimensions+1.3)**2+self.mu_eff)
+        self.c_mu                       = min(1.-self.c_1,2.*(self.mu_eff-2.+1./self.mu_eff)/((self.number_of_dimensions+2.)**2+self.mu_eff))
+
+        # initial distribution: its mean is in the central part of the search space, its covariance matrix is the identity matrix
+        self.mean                       = np.random.uniform(0.2,0.8,size=self.number_of_dimensions)
+        self.step_size                  = self.initial_step_size
+        self.covariance_matrix          = np.eye(self.number_of_dimensions)
+        # weighted averages of the displacements of the mean in the previous iterations
+        self.path_sigma                 = np.zeros(self.number_of_dimensions)
+        self.path_c                     = np.zeros(self.number_of_dimensions)
+
+        # distribution used to draw the samples of each iteration
+        self.history_mean               = np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions))
+        self.history_step_size          = np.zeros(self.number_of_iterations)
+        self.history_covariance_matrix  = np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions,self.number_of_dimensions))
+
+        for isample in range(0,self.number_of_samples_per_iteration):
+            self.samples.append(RandomSearchSample(np.zeros(self.number_of_dimensions)))
+        self.drawSamples()
+        for isample in range(0,self.number_of_samples_per_iteration):
+            self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = self.samples[isample].position[:]
+
+    def updateSamplesForExploration(self):
+        self.adaptDistribution()
+        self.iteration_number = self.iteration_number+1
+        self.drawSamples()
+
+    def drawSamples(self):
+        search_interval_size        = self.upper_limits-self.lower_limits
+        eigenvalues,eigenvectors    = self.computeEigenvaluesAndEigenvectors()
+        maximum_number_of_draws     = 100
+        for isample in range(0,self.number_of_samples_per_iteration):
+            # a sample outside the search interval is drawn again
+            for idraw in range(0,maximum_number_of_draws):
+                random_vector       = np.random.normal(size=self.number_of_dimensions)
+                normalized_position = self.mean+self.step_size*np.dot(eigenvectors,np.sqrt(eigenvalues)*random_vector)
+                if ( np.all(normalized_position>=0.) and np.all(normalized_position<=1.) ):
+                    break
+            # if all the draws are outside the search interval, the last one is moved to its boundary
+            normalized_position     = np.clip(normalized_position,0.,1.)
+            self.samples[isample].position[:] = np.clip(self.lower_limits+normalized_position*search_interval_size,self.lower_limits,self.upper_limits)
+
+        # store the distribution, using the units of the search interval for the mean and the covariance matrix
+        self.history_mean             [self.iteration_number] = self.lower_limits+self.mean*search_interval_size
+        self.history_step_size        [self.iteration_number] = self.step_size
+        self.history_covariance_matrix[self.iteration_number] = self.step_size**2*self.covariance_matrix*np.outer(search_interval_size,search_interval_size)
+
+    def computeEigenvaluesAndEigenvectors(self):
+        eigenvalues,eigenvectors = np.linalg.eigh(self.covariance_matrix)
+        # avoid negative or null eigenvalues due to the finite precision
+        return np.maximum(eigenvalues,1e-14*np.max(eigenvalues)),eigenvectors
+
+    def adaptDistribution(self):
+        # stop the adaptation when the width of the distribution is near the finite precision
+        maximum_width             = np.sqrt(np.max(np.diag(self.covariance_matrix)))
+        if (self.step_size*maximum_width < 1e-12):
+            return
+
+        # choose the best samples of the present iteration
+        samples_of_this_iteration = self.history_samples_positions_and_function_values[self.iteration_number]
+        indices_best_samples      = np.argsort(-samples_of_this_iteration[:,self.number_of_dimensions],kind="stable")[0:self.number_of_selected_samples]
+        normalized_positions      = (samples_of_this_iteration[indices_best_samples,0:self.number_of_dimensions]-self.lower_limits)/(self.upper_limits-self.lower_limits)
+
+        # displacements from the mean, normalized by the step size
+        displacements             = (normalized_positions-self.mean)/self.step_size
+        mean_displacement         = np.dot(self.weights,displacements)
+
+        # the new mean is the weighted average of the best samples
+        self.mean                 = self.mean+self.step_size*mean_displacement
+
+        # inverse of the square root of the covariance matrix
+        eigenvalues,eigenvectors  = self.computeEigenvaluesAndEigenvectors()
+        inverse_square_root       = np.dot(eigenvectors/np.sqrt(eigenvalues),eigenvectors.T)
+
+        # weighted average of the displacements of the mean, used to adapt the step size
+        self.path_sigma           = (1.-self.c_sigma)*self.path_sigma \
+                                   +np.sqrt(self.c_sigma*(2.-self.c_sigma)*self.mu_eff)*np.dot(inverse_square_root,mean_displacement)
+        norm_path_sigma           = np.linalg.norm(self.path_sigma)
+
+        # weighted average of the displacements of the mean, used to adapt the covariance matrix.
+        # The last displacement is not added if path_sigma is too large
+        normalization_path_sigma  = np.sqrt(1.-(1.-self.c_sigma)**(2*(self.iteration_number+1)))
+        h_sigma                   = float(norm_path_sigma/normalization_path_sigma < (1.4+2./(self.number_of_dimensions+1.))*self.mean_norm_random_vector)
+        self.path_c               = (1.-self.c_c)*self.path_c+h_sigma*np.sqrt(self.c_c*(2.-self.c_c)*self.mu_eff)*mean_displacement
+
+        # adapt the covariance matrix with path_c and with the displacements of the best samples
+        coefficient_old_matrix    = 1.-self.c_1-self.c_mu+(1.-h_sigma)*self.c_1*self.c_c*(2.-self.c_c)
+        self.covariance_matrix    = coefficient_old_matrix*self.covariance_matrix \
+                                   +self.c_1 *np.outer(self.path_c,self.path_c)   \
+                                   +self.c_mu*np.dot(displacements.T*self.weights,displacements)
+
+        # increase the step size if the displacements of the mean have similar directions, decrease it otherwise.
+        # The width of the distribution is kept smaller than the search interval
+        self.step_size            = self.step_size*np.exp(self.c_sigma/self.damping_sigma*(norm_path_sigma/self.mean_norm_random_vector-1.))
+        maximum_width             = np.sqrt(np.max(np.diag(self.covariance_matrix)))
+        self.step_size            = min(self.step_size,1./maximum_width)
+
+    def getHistoryOfQuantities(self):
+        # for each array the first dimension is the iteration
+        number_of_explored_iterations   = self.iteration_number+1
+        quantities                      = {}
+        quantities["mean"]              = self.history_mean             [0:number_of_explored_iterations]
+        quantities["step_size"]         = self.history_step_size        [0:number_of_explored_iterations]
+        quantities["covariance_matrix"] = self.history_covariance_matrix[0:number_of_explored_iterations]
+        return quantities

@@ -162,8 +162,15 @@ class optimizationRun:
                                                               search_interval=search_interval, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
+        elif (self.optimization_method == "CMA-ES"):
+            # initialize a Covariance Matrix Adaptation Evolution Strategy
+            self.optimizer             = CMAES                (name=optimization_method,                                      \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
+                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              **kwargs )
+
         else:
-            print("Error, the optimization_method must be either 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'Adaptive Particle Swarm Optimization', 'FST-PSO' or 'Genetic Algorithm' \n")
+            print("Error, the optimization_method must be either 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'Adaptive Particle Swarm Optimization', 'FST-PSO', 'Genetic Algorithm' or 'CMA-ES' \n")
             sys.exit()
 
 

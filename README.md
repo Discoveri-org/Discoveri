@@ -4,7 +4,7 @@
 
 ### About ``:Discoveri``
 
-``:Discoveri`` is a Python code to optimize/maximize a function with derivative-free methods. This function can be a `numpy` function or the result of a postprocessing function of simulations on a cluster. In both cases the user can define the function to optimize. In the latter case, ``:Discoveri`` prepares and launches automatically the simulations that sample the function to optimize. At the moment, the following optimization methods are implemented: `"Grid Search"`, `"Random Search"`,`"Bayesian Optimization"`, `"Particle Swarm Optimization"` (and its variants called `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`).
+``:Discoveri`` is a Python code to optimize/maximize a function with derivative-free methods. This function can be a `numpy` function or the result of a postprocessing function of simulations on a cluster. In both cases the user can define the function to optimize. In the latter case, ``:Discoveri`` prepares and launches automatically the simulations that sample the function to optimize. At the moment, the following optimization methods are implemented: `"Grid Search"`, `"Random Search"`,`"Bayesian Optimization"`, `"Particle Swarm Optimization"` (and its variants called `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`), `"Genetic Algorithm"`, `"CMA-ES"`.
 
 ### Python libraries used
 - `numpy`
@@ -61,6 +61,7 @@ At the moment the available options are:
   - `"Adaptive Particle Swarm Optimization"`
   - `"FST-PSO"`
   - `"Genetic Algorithm"`
+  - `"CMA-ES"`
 - `number_of_iterations`(integer): the number of iterations of the optimization process. For a `"Grid Search"` it can be omitted, since it is fixed by `samples_per_dimension` and `number_of_samples_per_iteration`.
 - `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
 - `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
@@ -108,7 +109,7 @@ The results of an optimization run are written in `starting_directory`:
   - `function_value`: the value of `f(X)`;
   - `status`: `finished` if the evaluation is completed;
   - `time_s`: time in seconds from the start of the optimization run.
-- `optimizer_history.npz`: used only by the variants of Particle Swarm Optimization. It contains arrays, whose first dimension is the iteration and second dimension (if present) is the particle: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`).
+- `optimizer_history.npz`: used only by the variants of Particle Swarm Optimization and by `"CMA-ES"`. It contains arrays, whose first dimension is the iteration. For the variants of Particle Swarm Optimization, the second dimension (if present) is the particle, and the arrays are: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`). For `"CMA-ES"`, the arrays describe the Gaussian distribution used to draw the samples of each iteration: `mean`, `step_size` (normalized by the size of the search interval) and `covariance_matrix` (which already includes the step size). The mean and the covariance matrix have the units of the elements of `X`.
 
 These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits.
 An optimization run with simulations cannot be started in a folder that already contains an `optimization_history.csv`.
@@ -187,6 +188,15 @@ Optimizer hyperparameters:
   - `crossover_extension` (default `0.5`): the parameter alpha of the blend crossover. The interval where a coordinate of the child is drawn extends beyond the coordinates of the parents, on each side, by `crossover_extension` times their distance. With `0.`, the children are always between their parents.
   - `probability_of_mutation` (default `1/number_of_dimensions`): probability of mutation of each coordinate of a child. With the default value, on average one coordinate of each child is mutated.
   - `mutation_distribution_index` (default `20.`): the larger it is, the smaller are the displacements due to the mutation. With the default value, their rms value is approximately 6% of the size of the search interval.
+
+- `"CMA-ES"` (Covariance Matrix Adaptation Evolution Strategy): introduced in N. Hansen and A. Ostermeier, Evolutionary Computation 9, 159 (2001) https://doi.org/10.1162/106365601750190398 . The implementation follows the formulas and the default coefficients of N. Hansen, The CMA Evolution Strategy: A Tutorial (2016) https://arxiv.org/abs/1604.00772 , without the optional negative weights.
+At each iteration, the samples are drawn from a Gaussian distribution. In 2D, the positions with the same probability form an ellipse. After each iteration, the distribution is adapted using the best half of the samples:
+  1. the new mean is the weighted average of these samples, where the best ones have the largest weights;
+  2. the covariance matrix, i.e. the shape and the orientation of the ellipse, is stretched along the directions of the successful displacements;
+  3. the step size, i.e. the overall size of the distribution, increases if the mean keeps moving in similar directions, and decreases otherwise.
+
+  This method is suited to functions where the effects of the parameters are correlated. If the function has many separate local maxima, it can converge to one of them. The initial mean is random, and in each dimension it is between 20% and 80% of the search interval. The samples outside the search interval are drawn again. `number_of_samples_per_iteration` must be at least 4; the value recommended in the second reference is `4+int(3*log(number_of_dimensions))`, larger values make the search more global. The hyperparameter is:
+  - `initial_step_size` (default `0.3`): standard deviation of the initial Gaussian distribution, normalized by the size of the search interval in each dimension.
 
 #### Postprocessing:
 In the folder `postprocessing_scripts` several scripts are available to have an insight on the optimization run(s) made with ``:Discoveri``:
