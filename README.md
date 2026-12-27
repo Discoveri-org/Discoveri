@@ -119,7 +119,7 @@ An optimization run with simulations cannot be started in a folder that already 
 
 ### Restart from a previous optimization run
 
-An optimization run can restart from any completed iteration of a previous one, e.g. because it was interrupted, or to change some parameters. The restart is a new optimization run in a new folder: the previous one is not modified.
+An optimization run can restart from any completed iteration of a previous one, e.g. because it was interrupted, or to change some parameters. The restart is a new optimization run in a new folder: the previous one is not modified. A step-by-step example is in the [tutorial on the restart](examples/tutorials/06_restart.ipynb).
 
 In the input file of the new run, use the same parameters of the previous one, except those to change, and add:
 - `restart_from`(string): folder of the previous optimization run.
