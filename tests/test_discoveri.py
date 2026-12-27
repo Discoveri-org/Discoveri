@@ -21,7 +21,8 @@ optimization_methods   = [("Random Search"                       ,10, 8,{}),
                           ("Particle Swarm Optimization"         ,10,20,{"c1":1.5,"c2":1.5,"w":0.7}),
                           ("Particle Swarm Optimization"         ,12,20,{"use_multiple_swarms":True,"subswarm_size":4,"subswarm_regrouping":True}),
                           ("Adaptive Particle Swarm Optimization",10,20,{}),
-                          ("FST-PSO"                             ,10,20,{})]
+                          ("FST-PSO"                             ,10,20,{}),
+                          ("Genetic Algorithm"                   ,10,20,{})]
 
 def paraboloid(position): # maximum equal to 3 in (2,13)
     return 3.-(position[0]-2.)**2-(position[1]-13.)**2

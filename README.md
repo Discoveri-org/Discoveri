@@ -60,6 +60,7 @@ At the moment the available options are:
   - `"Particle Swarm Optimization"`
   - `"Adaptive Particle Swarm Optimization"`
   - `"FST-PSO"`
+  - `"Genetic Algorithm"`
 - `number_of_iterations`(integer): the number of iterations of the optimization process. For a `"Grid Search"` it can be omitted, since it is fixed by `samples_per_dimension` and `number_of_samples_per_iteration`.
 - `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
 - `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
@@ -180,6 +181,16 @@ Optimizer hyperparameters:
   - `subswarm_regrouping` (default: `False`): same as in the `"Particle Swarm Optimization"`. 
   - `iterations_beween_subswarm_regrouping` (default: 5): same as in the `"Particle Swarm Optimization"`.
   
+- `"Genetic Algorithm"`: genetic algorithm for real parameters. It keeps a population made of the best `number_of_samples_per_iteration` positions found since the start of the run. At each iteration, each new sample ("child") is generated from this population in three steps:
+  1. two parents are chosen with binary tournaments, i.e. each parent is the best of two random elements of the population. The selection of the parents and of the new population is the one described in K. Deb et al., IEEE Transactions on Evolutionary Computation 6, 182 (2002) https://doi.org/10.1109/4235.996017, here with only one function to optimize;
+  2. each coordinate of the child is drawn in an interval around the coordinates of the parents (blend crossover BLX-alpha), described in L. J. Eshelman and J. D. Schaffer, Foundations of Genetic Algorithms 2, 187 (1993) https://doi.org/10.1016/B978-0-08-094832-4.50018-0;
+  3. some coordinates of the child are displaced (polynomial mutation), as described in K. Deb and D. Deb, International Journal of Artificial Intelligence and Soft Computing 4, 1 (2014) https://doi.org/10.1504/IJAISC.2014.059280.
+
+  The combination of these operators is not described in a single article. `number_of_samples_per_iteration` must be at least 3. The hyperparameters are:
+  - `crossover_extension` (default `0.5`): the parameter alpha of the blend crossover. The interval where a coordinate of the child is drawn extends beyond the coordinates of the parents, on each side, by `crossover_extension` times their distance. With `0.`, the children are always between their parents.
+  - `probability_of_mutation` (default `1/number_of_dimensions`): probability of mutation of each coordinate of a child. With the default value, on average one coordinate of each child is mutated.
+  - `mutation_distribution_index` (default `20.`): the larger it is, the smaller are the displacements due to the mutation. With the default value, their rms value is approximately 6% of the size of the search interval.
+
 #### Postprocessing:
 In the folder `postprocessing_scripts` several scripts are available to have an insight on the optimization run(s) made with ``:Discoveri``:
 - `readAndPlotOptimizationHistory`: Probably the first script that should be used to have an overview of an optimization run. This script must be used inside the folder of the optimization run to analyse. The script tells the best position `X` found by the run, the corresponding value of the function `f(X)` and the corresponding id of the function evaluation. This is particularly useful if you want to postprocess in detail the outputs in the simulation folder with this id.

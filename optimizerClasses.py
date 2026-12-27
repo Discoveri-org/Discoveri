@@ -1014,165 +1014,111 @@ class BayesianOptimization(Optimizer):
             # fit to the whole dataset including the new observations
             self.model.fit(self.X, self.y)
             
-# Structure for genetic algorithm - need to find good crossover and mutation operators       
-# class GeneticAlgorithm(Optimizer):
-#     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-#         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
-# 
-#         # Implementation of a basic genetic algorithm
-#         # to avoid function re-evaluation, the samples stored by this optimizer 
-#         # represent only the children generated at the present iteration.
-#         # The set of children + parents is called population.
-#         # At the first iteration, the population is made of the initial samples, 
-#         # while in the other iterations the population is made of 
-#         # population = children (which are number_of_samples_per_iteration) + the parents (which are number_of_parents)
-#         # The parents are selected from the population of the previous iteration.
-# 
-#         if (self.number_of_samples_per_iteration < 2):
-#             print("ERROR: for the Genetic Algorithm number_of_samples_per_iteration must be at least equal to 2.")
-#             sys.exit()
-# 
-#         default_number_of_parents       = int(0.3*self.number_of_samples_per_iteration)
-#         self.number_of_parents          = kwargs.get('number_of_parents', default_number_of_parents)
-#         if (self.number_of_parents > self.number_of_samples_per_iteration):
-#             print("ERROR: the number_of_parents must be smaller than the number_of_samples_per_iteration")
-#             sys.exit()
-#         if (self.number_of_parents < 2):
-#             print("ERROR: the total number_of_parents must be at least 2")
-#             sys.exit()
-# 
-#         # Compute the binomial coefficient C(number_of_parents, 2)
-#         number_possible_children = math.comb(self.number_of_parents, 2)
-#         if (self.number_of_samples_per_iteration<=number_possible_children):
-#             print("ERROR: with number_of_parents parents, the number of children number_of_samples_per_iteration must be larger than ",number_possible_children,".")
-#             sys.exit()
-# 
-#         default_probability_of_mutation = 0.1
-#         self.probability_of_mutation    = kwargs.get('probability_of_mutation', default_probability_of_mutation)
-#         if ( (self.probability_of_mutation < 0.) or (self.probability_of_mutation > 1.) ):
-#             print("ERROR: probability_of_mutation must be a float between 0. and 1.")
-#             sys.exit()
-# 
-#         print("number_of_parents                        = ",self.number_of_parents)
-#         print("probability_of_mutation                  = ",self.probability_of_mutation)
-#         print("")
-# 
-# 
-#         # Lists containing the positions and function values of the population from which parents are selected.
-#         # At the first iteration, the population from which parents are selected is made only of the initial samples (which are `number_of_samples_per_iteration`). 
-#         # At the next iterations, the population from which parents are selected is made of the parents selected at the previous iteration + their children.
-#         self.population_positions       = []
-#         self.population_function_values = []
-# 
-#         # Initialize each sample
-#         self.halton_sampler_position   = qmc.Halton(d=self.number_of_dimensions, scramble=True)
-#         halton_sampler_random_position = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
-#         for isample in range(self.number_of_samples_per_iteration):
-#             position = np.zeros(self.number_of_dimensions)
-#             # use a Halton sequence to sample more uniformly the parameter space
-#             for idim in range(0,self.number_of_dimensions):
-#                 position[idim]       = search_interval[idim][0]+halton_sampler_random_position[isample][idim]*(search_interval[idim][1]-search_interval[idim][0]) 
-# 
-#             random_sample            = RandomSearchSample(position) 
-#             self.samples.append(random_sample)
-# 
-#             # at the first iteration, the population is made just by the initial samples
-#             self.population_positions.append(position)
-# 
-#             print("\n ---> Sample", isample, "Position:", position)  
-#             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
-# 
-#         print("\n Genetic Algorithm initialized") 
-# 
-#     def updateSamplesForExploration(self):
-# 
-#         # Select parents, i.e. the number_of_parents positions among the present population 
-#         # which obtained the highest values of the function to optimize
-#         # remove the other positions from the population
-#         self.addChildrenFunctionValuesToPopulationFunctionValues()
-#         self.selectParents()
-# 
-#         # Generate new children
-#         children_positions = self.crossover()
-#         children_positions = self.mutateChildren(children_positions)
-# 
-#         # Build population fot the next iteration
-#         # population = parents + new children
-#         self.addChildrenToPopulation(children_positions)
-# 
-#         # The new samples of the optimizer will be the children that were just generated
-#         self.addChildrenToSamples(children_positions)
-# 
-#         # update iteration number
-#         self.iteration_number = self.iteration_number+1
-# 
-#     def addChildrenFunctionValuesToPopulationFunctionValues(self):
-#         for isample in range(0,self.number_of_samples_per_iteration):
-#             self.population_function_values.append(self.history_samples_positions_and_function_values[self.iteration_number,isample,self.number_of_dimensions])
-# 
-#     def selectParents(self):
-#         # Create a temporary list of tuples (element, index)
-#         temp_population_function_values = [(element, index) for index, element in enumerate(self.population_function_values)]
-#         # Sort the temporary list based on the elements (descending order)
-#         temp_population_function_values.sort(reverse=True)
-#         # Get the first n indices from the sorted list
-#         indices_parents = [index for _, index in temp_population_function_values[:self.number_of_parents]]
-#         # Remove the samples which are not selected as parents from the population list
-#         self.population_positions       = [elem for i, elem in enumerate(self.population_positions)       if i in indices_parents]
-#         self.population_function_values = [elem for i, elem in enumerate(self.population_function_values) if i in indices_parents]
-# 
-# 
-#     def crossover(self):
-#         children_positions = []
-# 
-#         # for each child
-#         for ichild in range(0,self.number_of_samples_per_iteration):
-#             # draw a random couple of parents from the selected parents
-# 
-#             # index of parent 1
-#             random_index_1     = random.randint(0, len(self.population_positions)-1)
-#             random_index_2     = random_index_1
-# 
-#             while ( random_index_2 == random_index_1 ):
-#                 # index of parent 2
-#                 random_index_2 = random.randint(0, len(self.population_positions)-1)
-# 
-#             parent_1_position  = self.population_positions[random_index_1]
-#             parent_2_position  = self.population_positions[random_index_2]
-# 
-#             position = np.zeros(self.number_of_dimensions)
-#             for idim in range(0,self.number_of_dimensions):
-#                 position[idim] = random.uniform( min(parent_1_position[idim],parent_2_position[idim]), max(parent_1_position[idim],parent_2_position[idim]) )
-# 
-#             children_positions.append(position)
-# 
-# 
-#         return children_positions
-# 
-#     def mutateChildren(self,children_positions):
-#         for child_position in children_positions:
-#             for idim in range(0,self.number_of_dimensions):
-#                 if (np.random.rand() < self.probability_of_mutation):
-#                     child_position[idim] = np.random.uniform(self.search_interval[idim][0], self.search_interval[idim][1])
-#         return children_positions
-# 
-#     def addChildrenToPopulation(self,children_positions):
-#         print("Parents:")
-#         for parent_position in self.population_positions:
-#             print(" ",parent_position)
-#         print("Children:")
-#         for child_position in children_positions:
-#             print(" ",child_position)
-#             self.population_positions.append(child_position)
-# 
-#     def addChildrenToSamples(self,children_positions):
-#         for isample in range(0,len(children_positions)):
-#             self.samples[isample].position[:] = children_positions[isample][:]
-            
-     
-        
-        
-        
-        
-                  
-     
+class GeneticAlgorithm(Optimizer):
+    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+        self.checkHyperparameters(["crossover_extension","probability_of_mutation","mutation_distribution_index"])
+
+        # Genetic algorithm for real parameters, where:
+        # - the parents are chosen with binary tournaments, and the new population is made of the best elements
+        #   among the previous population and its children, as in K. Deb et al.,
+        #   IEEE Transactions on Evolutionary Computation 6, 182 (2002), here with only one function to optimize
+        # - the crossover is the blend crossover BLX-alpha of L. J. Eshelman and J. D. Schaffer,
+        #   Foundations of Genetic Algorithms 2, 187 (1993)
+        # - the mutation is the polynomial mutation described in K. Deb and D. Deb,
+        #   International Journal of Artificial Intelligence and Soft Computing 4, 1 (2014)
+        #
+        # The samples are the children generated at the present iteration,
+        # thus the function is never evaluated again for the elements of the population that survive.
+
+        if (self.number_of_samples_per_iteration < 3):
+            raise ValueError("number_of_samples_per_iteration must be at least equal to 3 for the Genetic Algorithm.")
+
+        default_crossover_extension         = 0.5
+        self.crossover_extension            = kwargs.get('crossover_extension', default_crossover_extension)
+        if (self.crossover_extension < 0.):
+            raise ValueError("crossover_extension must be larger than or equal to 0.")
+
+        # on average, one coordinate of each child is mutated
+        default_probability_of_mutation     = 1./self.number_of_dimensions
+        self.probability_of_mutation        = kwargs.get('probability_of_mutation', default_probability_of_mutation)
+        if ( (self.probability_of_mutation < 0.) or (self.probability_of_mutation > 1.) ):
+            raise ValueError("probability_of_mutation must be between 0. and 1.")
+
+        default_mutation_distribution_index = 20.
+        self.mutation_distribution_index    = kwargs.get('mutation_distribution_index', default_mutation_distribution_index)
+        if (self.mutation_distribution_index < 0.):
+            raise ValueError("mutation_distribution_index must be larger than or equal to 0.")
+
+        print("\n -- hyperparameters used by the optimizer -- ")
+        print("crossover_extension                      = ",self.crossover_extension)
+        print("probability_of_mutation                  = ",self.probability_of_mutation)
+        print("mutation_distribution_index              = ",self.mutation_distribution_index)
+        print("")
+
+        self.lower_limits               = np.array([interval[0] for interval in self.search_interval],dtype=float)
+        self.upper_limits               = np.array([interval[1] for interval in self.search_interval],dtype=float)
+
+        # population from which the parents are chosen, ordered from the best element to the worst
+        self.population_positions       = np.zeros(shape=(0,self.number_of_dimensions))
+        self.population_function_values = np.zeros(0)
+
+        # use a Halton sequence to sample more uniformly the parameter space at the first iteration
+        halton_sampler_position         = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
+        halton_sampler_random_position  = halton_sampler_position.random(n=self.number_of_samples_per_iteration)
+        for isample in range(0,self.number_of_samples_per_iteration):
+            position                    = self.lower_limits+halton_sampler_random_position[isample]*(self.upper_limits-self.lower_limits)
+            self.samples.append(RandomSearchSample(position))
+            self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
+
+    def updateSamplesForExploration(self):
+        self.updatePopulation()
+        for isample in range(0,self.number_of_samples_per_iteration):
+            index_parent_1,index_parent_2    = self.chooseParents()
+            child_position                   = self.crossover(self.population_positions[index_parent_1],self.population_positions[index_parent_2])
+            self.samples[isample].position[:] = self.mutation(child_position)
+        self.iteration_number = self.iteration_number+1
+
+    def updatePopulation(self):
+        # add the samples of the present iteration to the population, then keep only the best elements
+        samples_of_this_iteration       = self.history_samples_positions_and_function_values[self.iteration_number]
+        positions                       = np.vstack((self.population_positions,samples_of_this_iteration[:,0:self.number_of_dimensions]))
+        function_values                 = np.append(self.population_function_values,samples_of_this_iteration[:,self.number_of_dimensions])
+        indices_best_elements           = np.argsort(-function_values,kind="stable")[0:self.number_of_samples_per_iteration]
+        self.population_positions       = positions[indices_best_elements]
+        self.population_function_values = function_values[indices_best_elements]
+
+    def chooseParents(self):
+        # binary tournament: two random elements of the population are compared, the best one becomes a parent.
+        # The population is ordered, thus the best element is the one with the smallest index
+        index_parent_1     = min(np.random.choice(self.number_of_samples_per_iteration,size=2,replace=False))
+        index_parent_2     = index_parent_1
+        while (index_parent_2==index_parent_1):
+            index_parent_2 = min(np.random.choice(self.number_of_samples_per_iteration,size=2,replace=False))
+        return index_parent_1,index_parent_2
+
+    def crossover(self,position_parent_1,position_parent_2):
+        # each coordinate of the child is uniformly distributed in an interval that contains the coordinates of the parents,
+        # extended on each side by crossover_extension times their distance
+        extension              = self.crossover_extension*np.abs(position_parent_1-position_parent_2)
+        lower_limits_crossover = np.maximum(np.minimum(position_parent_1,position_parent_2)-extension,self.lower_limits)
+        upper_limits_crossover = np.minimum(np.maximum(position_parent_1,position_parent_2)+extension,self.upper_limits)
+        return np.random.uniform(lower_limits_crossover,upper_limits_crossover)
+
+    def mutation(self,position):
+        # polynomial mutation: small displacements are more probable than large ones,
+        # and the mutated coordinates always remain in the search interval
+        search_interval_size       = self.upper_limits-self.lower_limits
+        exponent                   = self.mutation_distribution_index+1.
+        for idim in range(0,self.number_of_dimensions):
+            if (np.random.rand() < self.probability_of_mutation):
+                random_number      = np.random.rand()
+                if (random_number < 0.5): # displacement towards the lower limit
+                    normalized_distance_from_limit = (position[idim]-self.lower_limits[idim])/search_interval_size[idim]
+                    normalized_displacement        = (2.*random_number+(1.-2.*random_number)*(1.-normalized_distance_from_limit)**exponent)**(1./exponent)-1.
+                else:                     # displacement towards the upper limit
+                    normalized_distance_from_limit = (self.upper_limits[idim]-position[idim])/search_interval_size[idim]
+                    normalized_displacement        = 1.-(2.*(1.-random_number)+(2.*random_number-1.)*(1.-normalized_distance_from_limit)**exponent)**(1./exponent)
+                position[idim]     = position[idim]+normalized_displacement*search_interval_size[idim]
+        # avoid positions outside the search interval due to the finite precision
+        return np.clip(position,self.lower_limits,self.upper_limits)
