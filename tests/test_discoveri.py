@@ -77,10 +77,10 @@ def readResult():
     with open("result.txt","r") as file:
         return float(file.read())
 
-def executeRunWithSimulations(tmp_path,**kwargs):
+def executeRunWithSimulations(tmp_path,name_directory="run_1",**kwargs):
     prepareSimulationFiles(tmp_path)
-    os.makedirs(tmp_path/"run")
-    os.chdir(tmp_path/"run")
+    os.makedirs(tmp_path/name_directory)
+    os.chdir(tmp_path/name_directory)
     optimization_run         = createOptimizationRun(input_parameters_names=input_parameters_names,
                                                      simulation_postprocessing_function=readResult,command_to_launch_jobs="sh launch.sh",
                                                      name_log_file_simulations="simulation.log",word_marking_end_of_simulation_in_log_file="END",
@@ -131,6 +131,110 @@ def test_user_defined_samples_with_simulations(tmp_path):
     assert np.array_equal(history[["x","y"]].to_numpy(),positions_user_defined_samples)
     assert np.allclose(history["function_value"],[paraboloid(position) for position in positions_user_defined_samples])
     assert os.readlink("best_configuration") in ["Config_id_0000001","Config_id_0000002"]
+
+class Interruption(Exception):
+    pass
+
+def executeInterruptedRun(directory,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters,number_of_evaluations,**kwargs):
+    # execute an optimization run that stops after number_of_evaluations
+    os.makedirs(directory,exist_ok=True)
+    os.chdir(directory)
+    evaluations              = []
+    def interruptedFunction(position):
+        if (len(evaluations)==number_of_evaluations):
+            raise Interruption()
+        evaluations.append(position)
+        return paraboloid(position)
+    with pytest.raises(Interruption):
+        createOptimizationRun(optimization_method=optimization_method,search_interval=search_interval,
+                              input_parameters_names=input_parameters_names,test_function=interruptedFunction,
+                              number_of_samples_per_iteration=number_of_samples_per_iteration,
+                              number_of_iterations=number_of_iterations,**hyperparameters,**kwargs).execute()
+
+columns_to_compare           = ["configuration","iteration","sample","x","y","function_value"]
+
+@pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",
+                         optimization_methods+[("Random Search",10,8,{"use_Halton_sequence":False})])
+def test_restart(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
+    parameters               = (optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters)
+    # a run interrupted during iteration 7
+    executeInterruptedRun(tmp_path/"run_1",*parameters,number_of_evaluations=6*number_of_samples_per_iteration+1,random_seed=1)
+    files_run_1              = {name:open(tmp_path/"run_1"/name,"rb").read() for name in os.listdir(tmp_path/"run_1")}
+
+    # with the same parameters, the results are identical to those of a run without interruption
+    reference_run,reference  = executeOptimizationRun(tmp_path/"reference",*parameters,random_seed=1)
+    for restart_iteration in [None,1,4]:
+        directory            = tmp_path/("restart_"+str(restart_iteration))
+        optimization_run,history = executeOptimizationRun(directory,*parameters,restart_from=str(tmp_path/"run_1"),restart_iteration=restart_iteration)
+        assert history[columns_to_compare].equals(reference[columns_to_compare])
+        assert optimization_run.optimizer.optimum_function_value==reference_run.optimizer.optimum_function_value
+        with np.load(directory/"optimizer_history.npz") as quantities, np.load(tmp_path/"reference"/"optimizer_history.npz") as quantities_reference:
+            assert quantities.files==quantities_reference.files
+            for name in quantities.files:
+                if (name!="restart_parameters"):
+                    assert np.array_equal(quantities[name],quantities_reference[name],equal_nan=(quantities[name].dtype==float))
+
+    # restart from a run that already comes from a restart
+    _,history                = executeOptimizationRun(tmp_path/"second_restart",*parameters,restart_from=str(tmp_path/"restart_4"),restart_iteration=6)
+    assert history[columns_to_compare].equals(reference[columns_to_compare])
+
+    # the previous run is not modified
+    assert files_run_1=={name:open(tmp_path/"run_1"/name,"rb").read() for name in os.listdir(tmp_path/"run_1")}
+
+@pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",
+                         [parameters for parameters in optimization_methods if parameters[0]!="Grid Search"])
+@pytest.mark.parametrize("new_search_interval",[[[0.,4.],[11.,15.]],[[-10.,10.],[0.,30.]]])
+def test_restart_with_different_parameters(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters,new_search_interval):
+    _,history_run_1          = executeOptimizationRun(tmp_path/"run_1",optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters,random_seed=1)
+    # for the variants of Particle Swarm Optimization, the number of samples per iteration cannot change
+    new_number_of_samples    = number_of_samples_per_iteration
+    if (optimization_method in ["Random Search","Bayesian Optimization","Genetic Algorithm","CMA-ES"]):
+        new_number_of_samples= number_of_samples_per_iteration+3
+    os.makedirs(tmp_path/"run_2")
+    os.chdir(tmp_path/"run_2")
+    optimization_run         = createOptimizationRun(optimization_method=optimization_method,search_interval=new_search_interval,
+                                                     input_parameters_names=input_parameters_names,test_function=paraboloid,
+                                                     number_of_samples_per_iteration=new_number_of_samples,number_of_iterations=number_of_iterations+2,
+                                                     restart_from="../run_1",restart_iteration=5,random_seed=2,**hyperparameters)
+    optimization_run.execute()
+    history                  = pd.read_csv("optimization_history.csv")
+    previous,new             = history[history["iteration"]<=5],history[history["iteration"]>5]
+    assert previous.equals(history_run_1[history_run_1["iteration"]<=5])
+    assert len(new)==(number_of_iterations+2-5)*new_number_of_samples
+    assert list(history["configuration"])==list(range(0,len(history)))
+    is_inside                = pd.Series(True,index=history.index)
+    for name,interval in zip(input_parameters_names,new_search_interval):
+        assert new[name].between(interval[0],interval[1]).all()
+        is_inside            = is_inside & history[name].between(interval[0],interval[1])
+    # the optimum is the best case in the new search interval
+    assert np.isclose(optimization_run.optimizer.optimum_function_value,history["function_value"][is_inside].max())
+    assert np.isclose(optimization_run.output_manager.best_function_value,history["function_value"][is_inside].max())
+    runScript(os.path.join(path_discoveri,"postprocessing_scripts","readAndPlotOptimizationHistory.py"),tmp_path/"run_2")
+
+@pytest.mark.parametrize("parameters",[{"restart_iteration":7},{"restart_iteration":0},{"number_of_iterations":5},{"restart_from":"nothing"},
+                                       {"optimization_method":"FST-PSO"},{"number_of_samples_per_iteration":6},{"input_parameters_names":["x","z"]},
+                                       {"starting_directory":"run_1"},{"search_interval":[[4.99,5.],[19.99,20.]]},{"restart_from":None,"restart_iteration":3}])
+def test_wrong_restart(tmp_path,parameters):
+    executeOptimizationRun(tmp_path/"run_1","Particle Swarm Optimization",5,6,{},random_seed=1)
+    os.chdir(tmp_path)
+    default_parameters       = {"optimization_method":"Particle Swarm Optimization","search_interval":search_interval,"input_parameters_names":input_parameters_names,
+                                "number_of_samples_per_iteration":5,"number_of_iterations":10,"starting_directory":"run_2","restart_from":"run_1"}
+    with pytest.raises((ValueError,FileNotFoundError)):
+        createOptimizationRun(test_function=paraboloid,**{**default_parameters,**parameters})
+
+def test_restart_with_simulations(tmp_path):
+    parameters               = {"optimization_method":"Particle Swarm Optimization","search_interval":search_interval,"number_of_samples_per_iteration":4}
+    history_run_1            = executeRunWithSimulations(tmp_path,number_of_iterations=3,**parameters)
+    history                  = executeRunWithSimulations(tmp_path,number_of_iterations=4,name_directory="run_2",restart_from="../run_1",restart_iteration=2,**parameters)
+    assert len(history)==16
+    assert np.allclose(history["function_value"],3.-(history["x"]-2.)**2-(history["y"]-13.)**2)
+    # only the simulations of the new iterations are launched, the others are symbolic links to the previous folders
+    for configuration in range(0,16):
+        name_directory       = "Config_id_"+str(configuration).zfill(7)
+        assert os.path.islink(name_directory)==(configuration<8)
+        assert os.path.isfile(os.path.join(name_directory,"result.txt"))
+    best_configuration       = history.loc[history["function_value"].idxmax(),"configuration"]
+    assert os.readlink("best_configuration")=="Config_id_"+str(best_configuration).zfill(7)
 
 def runScript(path_script,directory):
     # run a script without opening the figures

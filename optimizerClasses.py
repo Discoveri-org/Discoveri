@@ -112,6 +112,46 @@ class Optimizer:
         # dictionary of the arrays to save in optimizer_history.npz, empty if the optimizer has no quantities to save
         return {}
         
+    def isInsideSearchInterval(self,positions):
+        # True for each row of positions inside the search interval
+        lower_limits = np.array([interval[0] for interval in self.search_interval])
+        upper_limits = np.array([interval[1] for interval in self.search_interval])
+        return np.all((positions>=lower_limits) & (positions<=upper_limits),axis=1)
+
+    def restartFromPreviousRun(self,previous_run):
+        # continue from the last iteration of previous_run, using its positions and function values.
+        # If the search interval changed, the positions outside the new one are not used to find the optimum
+        number_of_previous_iterations  = previous_run.number_of_iterations
+        number_of_samples_per_iteration= max([self.number_of_samples_per_iteration]+[len(samples) for samples in previous_run.positions_and_function_values])
+        # the number of samples per iteration can change: the elements of the history without a sample are not defined
+        self.history_samples_positions_and_function_values = np.full((self.number_of_iterations,number_of_samples_per_iteration,self.number_of_dimensions+1),np.nan)
+        for sample in self.samples:
+            sample.optimum_function_value = float('-inf')
+
+        for iteration,samples_of_this_iteration in enumerate(previous_run.positions_and_function_values):
+            self.history_samples_positions_and_function_values[iteration,0:len(samples_of_this_iteration),:] = samples_of_this_iteration
+            is_inside                  = self.isInsideSearchInterval(samples_of_this_iteration[:,0:self.number_of_dimensions])
+            for isample in range(0,len(samples_of_this_iteration)):
+                index_sample           = isample%self.number_of_samples_per_iteration
+                position               = samples_of_this_iteration[isample,0:self.number_of_dimensions]
+                function_value         = samples_of_this_iteration[isample,self.number_of_dimensions]
+                self.samples[index_sample].position[:] = position
+                if ( is_inside[isample] and (function_value>self.samples[index_sample].optimum_function_value) ):
+                    self.updateSampleOptimumFunctionValueAndOptimumPosition(index_sample,function_value,position)
+
+        best_sample                    = max(self.samples,key=lambda sample:sample.optimum_function_value)
+        if (best_sample.optimum_function_value==float('-inf')):
+            raise ValueError("the previous run has no samples inside the new search_interval: start a new run instead.")
+        self.optimum_function_value    = best_sample.optimum_function_value
+        self.optimum_position          = best_sample.optimum_position
+        self.iteration_number          = number_of_previous_iterations-1
+
+        self.restoreStateFromPreviousRun(previous_run)
+
+    def restoreStateFromPreviousRun(self,previous_run):
+        # operations that depend on the optimizer
+        pass
+
     def updateOptimumFunctionValueAndPosition(self):
         function_values_of_samples   = [sample.optimum_function_value for sample in self.samples]
         self.optimum_function_value  = max(function_values_of_samples)
@@ -142,7 +182,8 @@ class RandomSearch(Optimizer):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
         self.checkHyperparameters(["use_Halton_sequence"])
 
-        self.sampler_for_position     = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
+        self.seed_Halton_sequence     = np.random.randint(2**31-1)
+        self.sampler_for_position     = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=self.seed_Halton_sequence)
         self.total_sample_index       = 0
         self.random_position_sequence = self.sampler_for_position.random(n=self.number_of_samples_per_iteration*self.number_of_iterations)
         
@@ -184,6 +225,18 @@ class RandomSearch(Optimizer):
     def updateSamplesForExploration(self):
         # randomly choose new samples, store position history
         self.pseudorandomlyExtractNewPositionsToExplore()
+
+    def getHistoryOfQuantities(self):
+        return {"restart_seed_Halton_sequence":self.seed_Halton_sequence}
+
+    def restoreStateFromPreviousRun(self,previous_run):
+        # continue the same Halton sequence, unless a new random seed is used
+        self.total_sample_index        = sum([len(samples) for samples in previous_run.positions_and_function_values])
+        number_of_remaining_iterations = self.number_of_iterations-previous_run.number_of_iterations
+        if (previous_run.restore_random_state==True):
+            self.seed_Halton_sequence  = int(previous_run.quantities["restart_seed_Halton_sequence"])
+        self.sampler_for_position      = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=self.seed_Halton_sequence)
+        self.random_position_sequence  = self.sampler_for_position.random(n=self.total_sample_index+self.number_of_samples_per_iteration*number_of_remaining_iterations)
 
 class UserDefinedSamples(Optimizer):
     # the function is evaluated at the positions provided by the user, without optimizing it
@@ -772,6 +825,53 @@ class ParticleSwarmOptimization(Optimizer):
             quantities["U"]                 = self.U_FSTPSO    [:,0:self.number_of_adaptations].T
         return quantities
 
+    def restoreStateFromPreviousRun(self,previous_run):
+        quantities                      = previous_run.quantities
+        number_of_previous_iterations   = previous_run.number_of_iterations
+        # the hyperparameters are adapted just before computing the new positions
+        self.number_of_adaptations      = number_of_previous_iterations-1
+
+        lower_limits                    = np.array([interval[0] for interval in self.search_interval])
+        upper_limits                    = np.array([interval[1] for interval in self.search_interval])
+        self.history_velocity[0:number_of_previous_iterations] = quantities["velocity"][0:number_of_previous_iterations]
+        for iparticle,particle in enumerate(self.samples):
+            particle.velocity[:]        = self.history_velocity[self.iteration_number,iparticle]
+            # if the search interval changed, move to its boundary the particles that are outside
+            particle.position[:]        = np.clip(particle.position,lower_limits,upper_limits)
+            if (particle.optimum_function_value==float('-inf')):
+                particle.optimum_position[:] = particle.position
+
+        history                         = self.history_samples_positions_and_function_values
+        if (self.use_multiple_swarms==True):
+            # find the optimum of each subswarm, without the positions outside the search interval
+            function_values             = history[0:number_of_previous_iterations,:,self.number_of_dimensions].copy()
+            for iteration in range(0,number_of_previous_iterations):
+                self.iteration_number                       = iteration
+                self.history_subswarm_index[iteration]      = quantities["subswarm_index"][iteration]
+                for iswarm in range(0,self.number_of_subswarms):
+                    self.particles_indices_in_subswarm[iswarm] = np.flatnonzero(self.history_subswarm_index[iteration]==iswarm)
+                is_outside                                  = (self.isInsideSearchInterval(history[iteration,:,0:self.number_of_dimensions])==False)
+                history[iteration,is_outside,self.number_of_dimensions] = float('-inf')
+                self.operationsAfterUpdateOfOptimumFunctionValueAndPosition()
+            history[0:number_of_previous_iterations,:,self.number_of_dimensions] = function_values
+            self.updateSubswarmIndexOfParticles()
+            # a subswarm without an optimum uses the one of the entire swarm
+            for optimum_of_subswarm in self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number]:
+                if (optimum_of_subswarm[self.number_of_dimensions]==float('-inf')):
+                    optimum_of_subswarm[0:self.number_of_dimensions] = self.optimum_position
+
+        if ( (self.name=="Adaptive Particle Swarm Optimization") and (self.number_of_adaptations>0) ):
+            for history_quantity,name in [(self.history_f,"evolutionary_factor_f"),(self.history_w,"w"),(self.history_c1,"c1"),(self.history_c2,"c2"),(self.history_mu,"mu")]:
+                history_quantity[0:self.number_of_adaptations] = quantities[name][0:self.number_of_adaptations]
+            self.history_evolutionary_state = [evolutionary_state(f) for f in self.history_f[0:self.number_of_adaptations]]
+            self.c1                     = self.history_c1[self.number_of_adaptations-1]
+            self.c2                     = self.history_c2[self.number_of_adaptations-1]
+
+        if (self.name=="FST-PSO"):
+            for history_quantity,name in [(self.Phi_FSTPSO,"Phi"),(self.delta_FSTPSO,"delta"),(self.w_FSTPSO,"w"),(self.c1_FSTPSO,"c1"),(self.c2_FSTPSO,"c2"),(self.L_FSTPSO,"L"),(self.U_FSTPSO,"U")]:
+                history_quantity[:,0:self.number_of_adaptations] = quantities[name][0:self.number_of_adaptations].T
+            self.FSTPSO_worst_function_value = np.amin(history[0:number_of_previous_iterations,:,self.number_of_dimensions])
+
     def saveVelocityAndSubswarmIndexInHistory(self):
         for iparticle in range(0,self.number_of_samples_per_iteration):
             self.history_velocity[self.iteration_number,iparticle,:] = self.samples[iparticle].velocity[:]
@@ -996,6 +1096,8 @@ class BayesianOptimization(Optimizer):
 
         # evaluate the acquisition function at random test points and pick the best one
         X_test       = np.random.uniform(lower_limits,upper_limits,size=(self.number_of_tests,self.number_of_dimensions))
+        # after a restart, some data can be outside the search interval: they are not used to find the best value
+        X            = X[np.all((X>=lower_limits) & (X<=upper_limits),axis=1)]
         scores       = np.ravel(getExpectedImprovementAcquisitionFunctionResult(model,X_test,X,self.xi))
         best_x_test  = X_test[np.argmax(scores)]
         best_score   = np.max(scores)
@@ -1044,6 +1146,13 @@ class BayesianOptimization(Optimizer):
         self.chooseNewPositionsToExplore()
         self.iteration_number = self.iteration_number+1
     
+    def restoreStateFromPreviousRun(self,previous_run):
+        # fit the regressor model to all the previous data, including those outside the search interval
+        previous_samples = np.vstack(previous_run.positions_and_function_values)
+        self.X           = previous_samples[:,0:self.number_of_dimensions]/np.asarray(self.search_interval_size)
+        self.y           = previous_samples[:,self.number_of_dimensions].reshape(-1,1)
+        self.model.fit(self.X, self.y)
+
     def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
         # fit the regressor model to the data X,y 
         # IMPORTANT: X is normalized
@@ -1129,7 +1238,16 @@ class GeneticAlgorithm(Optimizer):
 
     def updatePopulation(self):
         # add the samples of the present iteration to the population, then keep only the best elements
-        samples_of_this_iteration       = self.history_samples_positions_and_function_values[self.iteration_number]
+        self.addSamplesToPopulation(self.history_samples_positions_and_function_values[self.iteration_number,0:self.number_of_samples_per_iteration])
+
+    def restoreStateFromPreviousRun(self,previous_run):
+        # the population is made of the best samples of the previous iterations, inside the search interval
+        previous_samples                = np.vstack(previous_run.positions_and_function_values)
+        self.addSamplesToPopulation(previous_samples[self.isInsideSearchInterval(previous_samples[:,0:self.number_of_dimensions])])
+        if (len(self.population_positions)<3):
+            raise ValueError("the previous run must have at least 3 samples inside the new search_interval to restart the Genetic Algorithm.")
+
+    def addSamplesToPopulation(self,samples_of_this_iteration):
         positions                       = np.vstack((self.population_positions,samples_of_this_iteration[:,0:self.number_of_dimensions]))
         function_values                 = np.append(self.population_function_values,samples_of_this_iteration[:,self.number_of_dimensions])
         indices_best_elements           = np.argsort(-function_values,kind="stable")[0:self.number_of_samples_per_iteration]
@@ -1139,10 +1257,11 @@ class GeneticAlgorithm(Optimizer):
     def chooseParents(self):
         # binary tournament: two random elements of the population are compared, the best one becomes a parent.
         # The population is ordered, thus the best element is the one with the smallest index
-        index_parent_1     = min(np.random.choice(self.number_of_samples_per_iteration,size=2,replace=False))
+        population_size    = len(self.population_positions)
+        index_parent_1     = min(np.random.choice(population_size,size=2,replace=False))
         index_parent_2     = index_parent_1
         while (index_parent_2==index_parent_1):
-            index_parent_2 = min(np.random.choice(self.number_of_samples_per_iteration,size=2,replace=False))
+            index_parent_2 = min(np.random.choice(population_size,size=2,replace=False))
         return index_parent_1,index_parent_2
 
     def crossover(self,position_parent_1,position_parent_2):
@@ -1232,6 +1351,13 @@ class CMAES(Optimizer):
         self.history_step_size          = np.zeros(self.number_of_iterations)
         self.history_covariance_matrix  = np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions,self.number_of_dimensions))
 
+        # quantities adapted at the end of each iteration, needed only to restart from that iteration
+        self.history_for_restart        = {"mean"             :np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions)),
+                                           "step_size"        :np.zeros(self.number_of_iterations),
+                                           "covariance_matrix":np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions,self.number_of_dimensions)),
+                                           "path_sigma"       :np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions)),
+                                           "path_c"           :np.zeros(shape=(self.number_of_iterations,self.number_of_dimensions))}
+
         for isample in range(0,self.number_of_samples_per_iteration):
             self.samples.append(RandomSearchSample(np.zeros(self.number_of_dimensions)))
         self.drawSamples()
@@ -1240,6 +1366,33 @@ class CMAES(Optimizer):
 
     def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
         self.adaptDistribution()
+        for name in self.history_for_restart:
+            self.history_for_restart[name][self.iteration_number] = getattr(self,name)
+
+    def restoreStateFromPreviousRun(self,previous_run):
+        number_of_previous_iterations    = previous_run.number_of_iterations
+        for name in self.history_for_restart:
+            self.history_for_restart[name][0:number_of_previous_iterations] = previous_run.quantities["restart_"+name][0:number_of_previous_iterations]
+            setattr(self,name,self.history_for_restart[name][self.iteration_number].copy())
+        for history_quantity,name in [(self.history_mean,"mean"),(self.history_step_size,"step_size"),(self.history_covariance_matrix,"covariance_matrix")]:
+            history_quantity[0:number_of_previous_iterations] = previous_run.quantities[name][0:number_of_previous_iterations]
+
+        if (previous_run.parameters["search_interval"]!=np.asarray(self.search_interval,dtype=float).tolist()):
+            # express the distribution in the new normalized search space
+            previous_limits              = np.array(previous_run.parameters["search_interval"])
+            previous_size                = previous_limits[:,1]-previous_limits[:,0]
+            ratio_of_sizes               = previous_size/(self.upper_limits-self.lower_limits)
+            eigenvalues,eigenvectors     = self.computeEigenvaluesAndEigenvectors()
+            previous_square_root         = np.dot(eigenvectors*np.sqrt(eigenvalues),eigenvectors.T)
+            self.covariance_matrix       = self.covariance_matrix*np.outer(ratio_of_sizes,ratio_of_sizes)
+            eigenvalues,eigenvectors     = self.computeEigenvaluesAndEigenvectors()
+            inverse_square_root          = np.dot(eigenvectors/np.sqrt(eigenvalues),eigenvectors.T)
+            self.path_sigma              = np.dot(inverse_square_root,ratio_of_sizes*np.dot(previous_square_root,self.path_sigma))
+            self.path_c                  = ratio_of_sizes*self.path_c
+            # the mean must be inside the new search interval, and the width of the distribution smaller than its size
+            mean                         = previous_limits[:,0]+self.mean*previous_size
+            self.mean                    = np.clip((mean-self.lower_limits)/(self.upper_limits-self.lower_limits),0.,1.)
+            self.step_size               = min(self.step_size,1./np.sqrt(np.max(np.diag(self.covariance_matrix))))
 
     def updateSamplesForExploration(self):
         self.iteration_number = self.iteration_number+1
@@ -1277,7 +1430,7 @@ class CMAES(Optimizer):
             return
 
         # choose the best samples of the present iteration
-        samples_of_this_iteration = self.history_samples_positions_and_function_values[self.iteration_number]
+        samples_of_this_iteration = self.history_samples_positions_and_function_values[self.iteration_number,0:self.number_of_samples_per_iteration]
         indices_best_samples      = np.argsort(-samples_of_this_iteration[:,self.number_of_dimensions],kind="stable")[0:self.number_of_selected_samples]
         normalized_positions      = (samples_of_this_iteration[indices_best_samples,0:self.number_of_dimensions]-self.lower_limits)/(self.upper_limits-self.lower_limits)
 
@@ -1322,4 +1475,6 @@ class CMAES(Optimizer):
         quantities["mean"]              = self.history_mean             [0:number_of_explored_iterations]
         quantities["step_size"]         = self.history_step_size        [0:number_of_explored_iterations]
         quantities["covariance_matrix"] = self.history_covariance_matrix[0:number_of_explored_iterations]
+        for name in self.history_for_restart:
+            quantities["restart_"+name] = self.history_for_restart[name][0:number_of_explored_iterations]
         return quantities

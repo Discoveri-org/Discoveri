@@ -19,11 +19,16 @@ class outputManager:
 
         self.starting_time                   = 0.
         self.number_of_evaluations           = 0
+        # first iteration of this run and its first configuration, different from 0 after a restart
+        self.first_iteration                 = 0
+        self.first_configuration_id          = 0
+        self.previous_run                    = None
 
         # best case found until now
         self.best_function_value             = float('-inf')
         self.best_position                   = None
         self.best_configuration_id           = None
+        self.best_iteration                  = None
         self.best_case_changed               = False # True if the best case changed after the last time it was printed
 
         self.width_line                      = 78
@@ -32,12 +37,50 @@ class outputManager:
         self.name_optimizer_history_file     = os.path.join(self.starting_directory,"optimizer_history.npz")
 
     def start(self):
+        os.makedirs(self.starting_directory,exist_ok=True)
         self.starting_time = time.time()
         # do not overwrite the results of simulations
         if ( (self.use_test_function==False) and (os.path.isfile(self.name_history_file)) ):
             raise FileExistsError(self.starting_directory+" already contains an optimization run.")
         self.writeRowInHistoryFile(["configuration","iteration","sample"]+self.input_parameters_names+["function_value","status","time_s"],mode="w")
         self.printTitle("Start of the optimization run in "+self.starting_directory)
+        if (self.previous_run is not None):
+            self.copyResultsOfPreviousRun()
+
+    def restartFromPreviousRun(self,previous_run,optimizer):
+        self.previous_run           = previous_run
+        self.first_iteration        = previous_run.number_of_iterations
+        self.first_configuration_id = 1+max([int(row[0]) for row in previous_run.rows])
+        self.number_of_evaluations  = len(previous_run.rows)
+
+        # find the best case, without the positions outside the search interval
+        for row in previous_run.rows:
+            position                = np.array(row[3:-3],dtype=float)
+            function_value          = float(row[-3])
+            if ( optimizer.isInsideSearchInterval(position.reshape(1,-1))[0] and (function_value>self.best_function_value) ):
+                self.updateBestCase(int(row[0]),int(row[1])-1,position,function_value)
+
+    def copyResultsOfPreviousRun(self):
+        self.printLine(" Restart from iteration "+str(self.first_iteration)+" of "+self.previous_run.directory)
+        for row in self.previous_run.rows:
+            self.writeRowInHistoryFile(row,mode="a")
+        # the time continues from the last evaluation of the previous run
+        self.starting_time = self.starting_time-max([float(row[-1]) for row in self.previous_run.rows])
+
+        if (self.use_test_function==False):
+            # the folders of the previous simulations are not copied: create symbolic links to them
+            for row in self.previous_run.rows:
+                configuration_name   = getConfigurationName(int(row[0]))
+                previous_folder      = os.path.realpath(os.path.join(self.previous_run.directory,configuration_name))
+                os.symlink(os.path.relpath(previous_folder,os.path.realpath(self.starting_directory)),os.path.join(self.starting_directory,configuration_name))
+            self.updateLinkToBestConfiguration()
+
+    def updateBestCase(self,configuration_id,iteration,position,function_value):
+        self.best_function_value   = function_value
+        self.best_position         = np.array(position)
+        self.best_configuration_id = configuration_id
+        self.best_iteration        = iteration
+        self.best_case_changed     = True
 
     def printLine(self,line=""):
         # the text is written immediately, also when the output is redirected to a file
@@ -71,7 +114,7 @@ class outputManager:
 
     def recordEvaluation(self,iteration,isample,position,function_value):
         # called after each evaluation of the function to optimize
-        configuration_id   = iteration*self.number_of_samples_per_iteration+isample
+        configuration_id   = self.first_configuration_id+(iteration-self.first_iteration)*self.number_of_samples_per_iteration+isample
         configuration_name = getConfigurationName(configuration_id)
 
         if self.isIterationToPrint(iteration):
@@ -88,10 +131,7 @@ class outputManager:
         self.number_of_evaluations += 1
 
         if (function_value>self.best_function_value):
-            self.best_function_value   = function_value
-            self.best_position         = np.array(position)
-            self.best_configuration_id = configuration_id
-            self.best_case_changed     = True
+            self.updateBestCase(configuration_id,iteration,position,function_value)
             if (self.use_test_function==False):
                 self.updateLinkToBestConfiguration()
 
@@ -130,16 +170,15 @@ class outputManager:
             csv.writer(history_file,lineterminator="\n").writerow(row)
 
     def writeOptimizerHistoryFile(self,quantities):
-        # quantities is a dictionary of arrays, empty for the optimizers that do not need this file
-        if (len(quantities)>0):
-            # write a temporary file first, to always have a complete file if the run is interrupted
-            name_temporary_file = self.name_optimizer_history_file.replace(".npz","_temporary.npz")
-            np.savez(name_temporary_file,**quantities)
-            os.replace(name_temporary_file,self.name_optimizer_history_file)
+        # quantities is a dictionary of arrays.
+        # Write a temporary file first, to always have a complete file if the run is interrupted
+        name_temporary_file = self.name_optimizer_history_file.replace(".npz","_temporary.npz")
+        np.savez(name_temporary_file,**quantities)
+        os.replace(name_temporary_file,self.name_optimizer_history_file)
 
     def end(self):
         self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+str(self.number_of_evaluations)+" evaluations | "+self.elapsedTimeToPrint())
         if (self.best_position is not None):
-            self.printLine(" Best case, found at iteration "+str(self.best_configuration_id//self.number_of_samples_per_iteration+1))
+            self.printLine(" Best case, found at iteration "+str(self.best_iteration+1))
             self.printBestCase()
         self.printLine("="*self.width_line)

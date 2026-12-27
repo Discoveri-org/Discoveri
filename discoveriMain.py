@@ -22,11 +22,12 @@
 import random
 import numpy as np
 import os,sys
-import time
+import time,json
 # import libraries from this software
 from optimizerClasses import *
 from jobManagerClass import *
 from outputManagerClass import *
+from previousRunClass import *
 from generalUtilities import *
 
 
@@ -39,7 +40,7 @@ class optimizationRun:
                  optimization_method="", number_of_samples_per_iteration=None, number_of_dimensions=None, search_interval=None,
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
                  input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,
-                 iterations_between_prints=1,print_samples_coordinates=False,**kwargs):
+                 iterations_between_prints=1,print_samples_coordinates=False,restart_from=None,restart_iteration=None,**kwargs):
                  
         printLogo()
 
@@ -111,6 +112,34 @@ class optimizationRun:
             self.starting_directory = os.getcwd()
         else:
             self.starting_directory = os.path.abspath(starting_directory)
+
+        # parameters saved in the output, to check if a restart from this run is possible
+        convertArrayToList               = lambda array : np.asarray(array).tolist()
+        self.parameters                  = {"optimization_method":optimization_method,"input_parameters_names":list(input_parameters_names),
+                                            "search_interval":np.asarray(search_interval,dtype=float).tolist(),
+                                            "number_of_samples_per_iteration":number_of_samples_per_iteration,"number_of_iterations":number_of_iterations,
+                                            "random_seed":random_seed,"hyperparameters":kwargs,"restart_from":"","restart_iteration":0}
+        self.parameters                  = json.loads(json.dumps(self.parameters,default=convertArrayToList))
+
+        # read the results of the previous run
+        self.previous_run                = None
+        if ( (restart_from is None) and (restart_iteration is not None) ):
+            raise ValueError("restart_iteration is provided, but restart_from is not.")
+        if (restart_from is not None):
+            self.previous_run            = previousRun(restart_from,restart_iteration)
+            if (os.path.realpath(self.previous_run.directory)==os.path.realpath(self.starting_directory)):
+                raise ValueError("restart_from and starting_directory must be different: the results of the previous run are not modified.")
+            self.previous_run.checkParameters(self.parameters)
+            self.parameters["restart_from"]      = self.previous_run.directory
+            self.parameters["restart_iteration"] = self.previous_run.number_of_iterations
+            # continue the sequence of random numbers of the previous run, unless a new seed is provided
+            self.previous_run.restore_random_state = ( (random_seed is None) or (self.parameters["random_seed"]==self.previous_run.parameters["random_seed"]) )
+            if (random_seed is None):
+                self.parameters["random_seed"]   = self.previous_run.parameters["random_seed"]
+
+        # state of the random number generators at the end of each iteration
+        self.random_state_integers       = []
+        self.random_state_floats         = []
 
         # initialize configuration number
         self.config_id                   = 0
@@ -220,11 +249,33 @@ class optimizationRun:
                                              iterations_between_prints = iterations_between_prints, \
                                              print_samples_coordinates = print_samples_coordinates )
 
+        # continue from the previous run
+        if (self.previous_run is not None):
+            self.optimizer.restartFromPreviousRun(self.previous_run)
+            self.output_manager.restartFromPreviousRun(self.previous_run,self.optimizer)
+            self.config_id             = self.output_manager.first_configuration_id
+            self.random_state_integers = list(self.previous_run.quantities["restart_random_state_integers"][0:self.previous_run.number_of_iterations])
+            self.random_state_floats   = list(self.previous_run.quantities["restart_random_state_floats"  ][0:self.previous_run.number_of_iterations])
+
+    def getQuantitiesToSave(self):
+        # quantities of the optimizer, and quantities needed only to restart
+        quantities                                  = self.optimizer.getHistoryOfQuantities()
+        quantities["restart_parameters"]            = json.dumps(self.parameters)
+        quantities["restart_random_state_integers"] = np.array(self.random_state_integers)
+        quantities["restart_random_state_floats"]   = np.array(self.random_state_floats)
+        return quantities
+
     def execute(self):
 
         self.output_manager.start()
 
-        for iteration in range(0,self.optimizer.number_of_iterations):
+        first_iteration = 0
+        if (self.previous_run is not None):
+            first_iteration = self.previous_run.number_of_iterations
+            if (self.previous_run.restore_random_state==True):
+                setStateOfRandomGenerators(self.random_state_integers[-1],self.random_state_floats[-1])
+
+        for iteration in range(first_iteration,self.optimizer.number_of_iterations):
             self.output_manager.printStartOfIteration(iteration)
 
             # the positions explored at iteration = 0 are chosen when the optimizer is initialized
@@ -256,14 +307,18 @@ class optimizationRun:
             # then, update the global optimum
             self.job_manager.performFunctionEvaluations(self.optimizer,self.output_manager,self.list_configurations,iteration)
 
+            integers,floats              = getStateOfRandomGenerators()
+            self.random_state_integers.append(integers)
+            self.random_state_floats.append(floats)
+
             # Diagnostic
             self.output_manager.printEndOfIteration(iteration)
             if ((iteration+1)%self.iterations_between_outputs==0):
-                self.output_manager.writeOptimizerHistoryFile(self.optimizer.getHistoryOfQuantities())
+                self.output_manager.writeOptimizerHistoryFile(self.getQuantitiesToSave())
 
         # adapt the hyperparameters after the last iteration, then save all the history of the optimizer
         self.optimizer.lastAdaptationOfHyperparameters()
-        self.output_manager.writeOptimizerHistoryFile(self.optimizer.getHistoryOfQuantities())
+        self.output_manager.writeOptimizerHistoryFile(self.getQuantitiesToSave())
 
         self.output_manager.end()
 

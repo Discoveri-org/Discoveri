@@ -68,7 +68,7 @@ At the moment the available options are:
 - `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
 - `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
 - `search_interval`(list of `number_of_dimensions` lists of 2 elements): in this list, the inferior and superior boundaries of the parameter space to explore (where the different `X` will always belong). The boundaries for each dimension of the explored parameter space must be provided. 
-- `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the file `optimizer_history.npz`. The results in `optimization_history.csv` are always written as soon as they are available.
+- `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the file `optimizer_history.npz`, which is necessary to restart from a given iteration. The results in `optimization_history.csv` are always written as soon as they are available.
 - `iterations_between_prints`(integer, default 1): number of iterations between the messages printed at screen. In a printed iteration, the function value of each sample is printed as soon as it is available. At the end of the iteration, the best case found since the start of the run is printed. The last iteration is always printed.
 - `print_samples_coordinates`(default `False`): if `True`, also the position `X` of each sample is printed in the printed iterations.
 
@@ -111,10 +111,43 @@ The results of an optimization run are written in `starting_directory`:
   - `function_value`: the value of `f(X)`;
   - `status`: `finished` if the evaluation is completed;
   - `time_s`: time in seconds from the start of the optimization run.
-- `optimizer_history.npz`: used only by the variants of Particle Swarm Optimization and by `"CMA-ES"`. It contains arrays, whose first dimension is the iteration. For the variants of Particle Swarm Optimization, the second dimension (if present) is the particle, and the arrays are: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`). For `"CMA-ES"`, the arrays describe the Gaussian distribution used to draw the samples of each iteration: `mean`, `step_size` (normalized by the size of the search interval) and `covariance_matrix` (which already includes the step size). The mean and the covariance matrix have the units of the elements of `X`.
+- `optimizer_history.npz`: it contains arrays, whose first dimension is the iteration. The arrays whose name begins with `restart_` are used only to [restart](#restart-from-a-previous-optimization-run) from this optimization run. The others are saved only by the variants of Particle Swarm Optimization and by `"CMA-ES"`. For the variants of Particle Swarm Optimization, the second dimension (if present) is the particle, and the arrays are: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`). For `"CMA-ES"`, the arrays describe the Gaussian distribution used to draw the samples of each iteration: `mean`, `step_size` (normalized by the size of the search interval) and `covariance_matrix` (which already includes the step size). The mean and the covariance matrix have the units of the elements of `X`.
 
 These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits.
 An optimization run with simulations cannot be started in a folder that already contains an `optimization_history.csv`.
+
+### Restart from a previous optimization run
+
+An optimization run can restart from any completed iteration of a previous one, e.g. because it was interrupted, or to change some parameters. The restart is a new optimization run in a new folder: the previous one is not modified.
+
+In the input file of the new run, use the same parameters of the previous one, except those to change, and add:
+- `restart_from`(string): folder of the previous optimization run.
+- `restart_iteration`(integer, optional): the last iteration of the previous run to use. By default, it is the last one that was completed. The results of an iteration that was not completed are never used.
+
+For example, the following run uses the first 12 iterations of `run_1`, then continues in `run_2` from iteration 13 to iteration 30, with a smaller search interval and a smaller inertia weight:
+```python
+optimization_run = createOptimizationRun(starting_directory   = "run_2",
+                                         restart_from         = "run_1",
+                                         restart_iteration    = 12,
+                                         number_of_iterations = 30,
+                                         search_interval      = [[2.,6.],[3.,8.]],
+                                         w                    = 0.4,
+                                         ... ) # the other parameters are the same of run_1
+```
+If no parameter changes, the results are the same of an optimization run without interruption (for a function `f(X)` that always returns the same value at the same position).
+
+The parameters that can change are:
+- `number_of_iterations`: it includes the iterations of the previous run.
+- `search_interval`: the previous samples outside the new search interval are not used to find the best case. In the variants of Particle Swarm Optimization, the particles outside the new search interval are moved to its boundary. The surrogate model of `"Bayesian Optimization"` still uses all the samples.
+- the hyperparameters of the optimizer, except `use_multiple_swarms` and `subswarm_size`. A warning is printed if a hyperparameter has an effect only at the start of an optimization.
+- `random_seed`: a different value gives a different continuation. If it is omitted or unchanged, the sequence of random numbers of the previous run continues.
+- `number_of_samples_per_iteration`: only for `"Random Search"`, `"Bayesian Optimization"`, `"Genetic Algorithm"` and `"CMA-ES"`.
+
+The `optimization_method` and the `input_parameters_names` cannot change. For `"Grid Search"` and `"User-Defined Samples"`, the positions cannot change: the restart only evaluates the remaining ones.
+
+**Important**: also the function `f(X)` must be the same. If simulations are used, this includes the parameters of the namelist that are not optimized, e.g. the resolution: ``:Discoveri`` cannot check it, and the new results would not be comparable with the previous ones.
+
+The new folder contains the results of all the iterations, including the previous ones. If simulations are used, the folders of the previous ones are symbolic links to the original folders, which must not be deleted.
 
 ### Available optimization methods and their hyperparameters
 Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.

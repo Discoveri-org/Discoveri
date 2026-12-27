@@ -21,8 +21,9 @@ columns                         = list(history.columns)
 input_parameters_names          = columns[columns.index("sample")+1:columns.index("function_value")]
 number_of_dimensions            = len(input_parameters_names)
 samples                         = np.unique(history["sample"])
-number_of_samples_per_iteration = len(samples)
 iterations                      = np.unique(history["iteration"])
+# the number of samples can be different for each iteration
+number_of_evaluations           = history.groupby("iteration").size().cumsum().to_numpy()
 
 ########## Print optimum over all optimization history
 best_case                       = history.loc[history["function_value"].idxmax()]
@@ -56,8 +57,8 @@ plt.legend()
 
 # plot the best function value evolution as function of the number of function evaluations
 plt.figure()
-plt.scatter(iterations*number_of_samples_per_iteration,optimizer_maximum_for_this_iteration,label="Optimizer maximum at this iteration")
-plt.plot(iterations*number_of_samples_per_iteration,optimizer_maximum_until_now,label="Optimizer maximum until now",marker='.')
+plt.scatter(number_of_evaluations,optimizer_maximum_for_this_iteration,label="Optimizer maximum at this iteration")
+plt.plot(number_of_evaluations,optimizer_maximum_until_now,label="Optimizer maximum until now",marker='.')
 plt.xlabel("Number of function evaluations")
 plt.ylabel("Objective function value")
 plt.legend()
