@@ -24,7 +24,8 @@ class jobManager:
                  use_test_function                          = True,         \
                  test_function                              = None,         \
                  simulation_postprocessing_function         = None,         \
-                 iterations_between_outputs                 = 1             ):
+                 iterations_between_outputs                 = 1,            \
+                 maximum_number_of_simulations_in_parallel  = None          ):
                  
                  
                  self.home_directory                             = home_directory
@@ -43,6 +44,12 @@ class jobManager:
                  self.test_function                              = test_function
                  self.simulation_postprocessing_function         = simulation_postprocessing_function
                  self.iterations_between_outputs                 = iterations_between_outputs
+
+                 if (maximum_number_of_simulations_in_parallel is None): # no limit
+                     maximum_number_of_simulations_in_parallel   = float("inf")
+                 elif ( (maximum_number_of_simulations_in_parallel<1) or (int(maximum_number_of_simulations_in_parallel)!=maximum_number_of_simulations_in_parallel) ):
+                     raise ValueError("maximum_number_of_simulations_in_parallel must be an integer larger than 0, or None to have no limit.")
+                 self.maximum_number_of_simulations_in_parallel  = maximum_number_of_simulations_in_parallel
 
                  if (self.use_test_function==False):
                      # use absolute paths, because the simulations are prepared from their own directory
@@ -138,7 +145,18 @@ class jobManager:
                 namelist.write(newline)
 
 
-    def performFunctionEvaluations(self,optimizer,output_manager,list_configurations,iteration):
+    def isSimulationFinished(self):
+        # check the log file of the simulation in the present directory
+        if (os.path.isfile(self.name_log_file_simulations)==False):
+            return False
+        with open(self.name_log_file_simulations, 'r') as simulation_log_file:
+            for line in simulation_log_file:
+                if (self.word_marking_end_of_simulation_in_log_file in line):
+                    return True
+        return False
+
+    def performFunctionEvaluations(self,optimizer,output_manager,first_configuration_id,iteration):
+        # first_configuration_id is the configuration number of the first sample of this iteration
         if (self.use_test_function==True): # just evaluate a test function
             for isample in range(0,optimizer.number_of_samples_per_iteration):
                 # analyse the result, i.e. compute function value at new sample position
@@ -147,39 +165,32 @@ class jobManager:
                 optimizer.updateHistoryAndCheckIfFunctionValueIsBetter(iteration,isample,function_value)
                 output_manager.recordEvaluation(iteration,isample,optimizer.samples[isample].position,function_value)
         else: # function evaluations are made by postprocessing of simulations
-            number_of_samples_per_iteration = optimizer.number_of_samples_per_iteration
-            # create list of sample to keep track which ones are finished
-            # this because we do not know in which order the samples will finish thei simulation
-            samples_running_a_simulation = [i for i in range(0,optimizer.number_of_samples_per_iteration)] 
-            
-            ## while while running_simulations_ > 0: 
-            while len(list_configurations)>0:
+            samples_to_launch     = list(range(0,optimizer.number_of_samples_per_iteration))
+            # simulations launched and not finished yet, i.e. a dictionary with the directory of the simulation of each sample.
+            # The order in which the simulations finish is not known in advance
+            directories_running_simulations = {}
+
+            while (len(samples_to_launch)+len(directories_running_simulations)>0):
+                # launch new simulations, without exceeding the maximum number in parallel
+                while ( (len(samples_to_launch)>0) and (len(directories_running_simulations)<self.maximum_number_of_simulations_in_parallel) ):
+                    isample       = samples_to_launch.pop(0)
+                    directory,_   = self.launchSimulation(first_configuration_id+isample,optimizer.samples[isample].position)
+                    directories_running_simulations[isample] = directory
                 # periodically sleep and then check if the simulations finished
                 time.sleep(self.time_to_wait_for_iteration_results)
-                # loop on a copy of the list, because the finished simulations are removed from the original
-                for configuration in list_configurations.copy():
-                    os.chdir(configuration.split(',', 1)[0]) # go inside the considered directory
-                    index_configuration = list_configurations.index(configuration)
-                    isample             = samples_running_a_simulation[index_configuration]
-                    if (os.path.isfile(self.name_log_file_simulations)): # if simulation log file exists
-                        with open(self.name_log_file_simulations, 'r') as simulation_log_file: # check the results of the simulation
-                            for line in simulation_log_file:
-                                if self.word_marking_end_of_simulation_in_log_file in line: # if a simulation has ended
-                                    # remove the directory and the sample from the list of those still running a simulation
-                                    list_configurations.remove(list_configurations[index_configuration])
-                                    samples_running_a_simulation.remove(isample)
-                                    # analyse the result, i.e. compute function value at new sample position
-                                    function_value = self.simulation_postprocessing_function() #np.maximum(np.log(get_sqrtCharge_times_median_Energy_over_MAD_Energy()),0.)#get_average_bunch_energy()
-                                    # update history array, and if function_value is better, update sample's best function_value and positon
-                                    optimizer.updateHistoryAndCheckIfFunctionValueIsBetter(iteration,isample,function_value)
-                                    output_manager.recordEvaluation(iteration,isample,optimizer.samples[isample].position,function_value)
-                                    # you can stop reading the log file of the simulation
-                                    break
-                    else: # file not existing, just keep checking the other directories
-                        pass 
+                # loop on a copy, because the finished simulations are removed from the original
+                for isample,directory in list(directories_running_simulations.items()):
+                    os.chdir(directory)
+                    if (self.isSimulationFinished()==True):
+                        del directories_running_simulations[isample]
+                        # analyse the result, i.e. compute function value at new sample position
+                        function_value = self.simulation_postprocessing_function()
+                        # update history array, and if function_value is better, update sample's best function_value and positon
+                        optimizer.updateHistoryAndCheckIfFunctionValueIsBetter(iteration,isample,function_value)
+                        output_manager.recordEvaluation(iteration,isample,optimizer.samples[isample].position,function_value)
                     # return to starting folder
                     os.chdir(self.starting_directory)
-        
+
         #### here running_simulations = 0
         # update the optimizer optimum, which is the optimum among the optima of the individual samples
         optimizer.updateOptimumFunctionValueAndPosition()

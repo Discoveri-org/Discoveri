@@ -40,7 +40,8 @@ class optimizationRun:
                  optimization_method="", number_of_samples_per_iteration=None, number_of_dimensions=None, search_interval=None,
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
                  input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,
-                 iterations_between_prints=1,print_samples_coordinates=False,restart_from=None,restart_iteration=None,**kwargs):
+                 iterations_between_prints=1,print_samples_coordinates=False,restart_from=None,restart_iteration=None,
+                 maximum_number_of_simulations_in_parallel=None,**kwargs):
                  
         printLogo()
 
@@ -145,8 +146,6 @@ class optimizationRun:
         self.config_id                   = 0
         self.iterations_between_outputs  = iterations_between_outputs
         
-        self.running_jobs                = []
-        self.list_configurations         = []   
         
         
         self.optimization_method         = optimization_method
@@ -167,6 +166,7 @@ class optimizationRun:
                                   path_submission_script = path_submission_script, \
                                   path_second_submission_script = path_second_submission_script,\
                                   time_to_wait_for_iteration_results = time_to_wait_for_iteration_results,\
+                                  maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel,\
                                   input_parameters_names=input_parameters_names,\
                                   use_test_function=use_test_function,\
                                   test_function=test_function,\
@@ -283,29 +283,13 @@ class optimizationRun:
                 # generate new samples position to explore, store position history
                 self.optimizer.updateSamplesForExploration()
 
-            self.running_jobs            = []
-            self.list_configurations     = []
+            # Launch the simulations (one for each sample) and postprocess each of them when it finishes,
+            # or evaluate the test function for each sample.
+            # When all the results of the iteration are available, update the global optimum
+            self.job_manager.performFunctionEvaluations(self.optimizer,self.output_manager,self.config_id,iteration)
 
-            # Launching the simulations - one simulation corresponding to each sample
-            for isample in range(0,self.optimizer.number_of_samples_per_iteration):
-                input_parameters         = self.optimizer.samples[isample].position
-                if (self.job_manager.use_test_function==False): # samples are made of simulations
-                    # launch the simulation corresponding to isample
-                    new_simulation_directory, configuration_parameters = self.job_manager.launchSimulation(self.config_id,input_parameters)
-                    # add simulation to list of jobs, store information for later use
-                    self.running_jobs.append(new_simulation_directory)
-                    self.list_configurations.append(new_simulation_directory+", "+configuration_parameters+" \n")
-                else: # samples are evaluated with a test function
-                    configuration_parameters = self.job_manager.generateConfigurationToWriteOnNamelist(input_parameters,self.optimizer.number_of_dimensions)
-                    self.list_configurations.append(getConfigurationName(self.config_id)+": "+configuration_parameters+" \n")
-
-                # increase the configuration number
-                self.config_id           = self.config_id+1
-
-            # Check if the simulations launched in this iteration have finished
-            # and analyse all of them until all are finished
-            # then, update the global optimum
-            self.job_manager.performFunctionEvaluations(self.optimizer,self.output_manager,self.list_configurations,iteration)
+            # configuration number of the first sample of the next iteration
+            self.config_id               = self.config_id+self.optimizer.number_of_samples_per_iteration
 
             integers,floats              = getStateOfRandomGenerators()
             self.random_state_integers.append(integers)

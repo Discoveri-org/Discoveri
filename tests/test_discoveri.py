@@ -82,12 +82,12 @@ def readResult():
     with open("result.txt","r") as file:
         return float(file.read())
 
-def executeRunWithSimulations(tmp_path,name_directory="run_1",**kwargs):
+def executeRunWithSimulations(tmp_path,name_directory="run_1",postprocessing_function=readResult,**kwargs):
     prepareSimulationFiles(tmp_path)
     os.makedirs(tmp_path/name_directory)
     os.chdir(tmp_path/name_directory)
     optimization_run         = createOptimizationRun(input_parameters_names=input_parameters_names,
-                                                     simulation_postprocessing_function=readResult,command_to_launch_jobs="sh launch.sh",
+                                                     simulation_postprocessing_function=postprocessing_function,command_to_launch_jobs="sh launch.sh",
                                                      name_log_file_simulations="simulation.log",word_marking_end_of_simulation_in_log_file="END",
                                                      path_input_namelist=str(tmp_path/"namelist.py"),name_input_namelist="namelist.py",
                                                      path_submission_script=str(tmp_path/"launch.sh"),time_to_wait_for_iteration_results=0.2,**kwargs)
@@ -228,6 +228,31 @@ def test_wrong_restart(tmp_path,parameters):
                                 "number_of_samples_per_iteration":5,"number_of_iterations":10,"starting_directory":"run_2","restart_from":"run_1"}
     with pytest.raises((ValueError,FileNotFoundError)):
         createOptimizationRun(test_function=paraboloid,**{**default_parameters,**parameters})
+
+def test_maximum_number_of_simulations_in_parallel(tmp_path):
+    parameters               = {"optimization_method":"Particle Swarm Optimization","search_interval":search_interval,
+                                "number_of_samples_per_iteration":5,"number_of_iterations":2,"random_seed":1}
+    history_no_limit         = executeRunWithSimulations(tmp_path,**parameters).sort_values("configuration",ignore_index=True)
+
+    # number of simulations launched and not postprocessed yet, counted at the end of each simulation
+    numbers_of_simulations   = []
+    def countSimulationsAndReadResult():
+        launched             = len([name for name in os.listdir("..") if name.startswith("Config_id_")])
+        numbers_of_simulations.append(launched-len(numbers_of_simulations))
+        return readResult()
+
+    for maximum_number in [1,2]:
+        numbers_of_simulations.clear()
+        history              = executeRunWithSimulations(tmp_path,"limit_"+str(maximum_number),postprocessing_function=countSimulationsAndReadResult,
+                                                         maximum_number_of_simulations_in_parallel=maximum_number,**parameters)
+        assert max(numbers_of_simulations)==maximum_number
+        # the limit does not change the results
+        history              = history.sort_values("configuration",ignore_index=True)
+        assert history[columns_to_compare].equals(history_no_limit[columns_to_compare])
+
+    for wrong_value in [0,-1,2.5]:
+        with pytest.raises(ValueError):
+            executeRunWithSimulations(tmp_path,"wrong_"+str(wrong_value),maximum_number_of_simulations_in_parallel=wrong_value,**parameters)
 
 def test_restart_with_simulations(tmp_path):
     parameters               = {"optimization_method":"Particle Swarm Optimization","search_interval":search_interval,"number_of_samples_per_iteration":4}
