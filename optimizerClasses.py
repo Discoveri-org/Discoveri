@@ -1054,7 +1054,7 @@ class BayesianOptimization(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
         
-        self.checkHyperparameters(["number_of_tests","nu","length_scale","length_scale_bounds","xi"])
+        self.checkHyperparameters(["number_of_tests","nu","length_scale","length_scale_bounds","xi","number_of_initial_random_samples","use_Halton_sequence"])
 
         # Implementation of Bayesian Optimization based on a Matern Kernel (see https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html)
         ### Define the regression model with a Gaussian process
@@ -1067,12 +1067,34 @@ class BayesianOptimization(Optimizer):
         print("nu                                       = ",self.nu)
         print("length_scale                             = ",self.length_scale)
         print("length_scale_bounds                      = ",self.length_scale_bounds)
+
+        # the first iteration can have a number of samples different from the others, to have more data to build the first model
+        self.number_of_samples_after_first_iteration = self.number_of_samples_per_iteration
+        self.number_of_initial_random_samples        = kwargs.get('number_of_initial_random_samples', self.number_of_samples_per_iteration)
+        if ( (int(self.number_of_initial_random_samples)!=self.number_of_initial_random_samples) or (self.number_of_initial_random_samples<1) ):
+            raise ValueError("number_of_initial_random_samples must be an integer larger than 0.")
+        self.number_of_initial_random_samples        = int(self.number_of_initial_random_samples)
+        self.number_of_samples_per_iteration         = self.number_of_initial_random_samples
+        if (self.number_of_initial_random_samples!=self.number_of_samples_after_first_iteration):
+            # the elements of the history without a sample are not defined
+            maximum_number_of_samples                = max(self.number_of_initial_random_samples,self.number_of_samples_after_first_iteration)
+            self.history_samples_positions_and_function_values = np.full((self.number_of_iterations,maximum_number_of_samples,self.number_of_dimensions+1),np.nan)
+
+        default_value_use_Halton_sequence            = True
+        self.use_Halton_sequence                     = kwargs.get('use_Halton_sequence', default_value_use_Halton_sequence)
+
+        print("number_of_initial_random_samples         = ",self.number_of_initial_random_samples)
+        print("use_Halton_sequence                      = ",self.use_Halton_sequence)
         print("")
         
         
-        # Initial sparse sample
+        # Initial random samples, with coordinates between 0 and 1
         self.halton_sampler_position   = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
-        halton_sampler_random_position = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
+        if (self.use_Halton_sequence==True):
+            # use a Halton sequence to sample more uniformly the parameter space
+            initial_random_positions   = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
+        else:
+            initial_random_positions   = np.random.uniform(size=(self.number_of_samples_per_iteration,self.number_of_dimensions))
         
         
         # NOTE: X is normalized by the search_interval_size in each dimension
@@ -1081,9 +1103,8 @@ class BayesianOptimization(Optimizer):
         # Initialize each sample
         for isample in range(self.number_of_samples_per_iteration):
             position = np.zeros(self.number_of_dimensions)
-            # use a Halton sequence to sample more uniformly the parameter space
             for idim in range(0,self.number_of_dimensions):
-                position[idim]       = search_interval[idim][0]+halton_sampler_random_position[isample][idim]*(search_interval[idim][1]-search_interval[idim][0]) #np.random.uniform(self.search_interval[dimension][0], self.search_interval[dimension][1])
+                position[idim]       = search_interval[idim][0]+initial_random_positions[isample][idim]*(search_interval[idim][1]-search_interval[idim][0]) #np.random.uniform(self.search_interval[dimension][0], self.search_interval[dimension][1])
                 self.X[isample,idim] = position[idim]/self.search_interval_size[idim] # normalize data
             random_sample            = RandomSearchSample(position) 
             self.samples.append(random_sample)
@@ -1142,6 +1163,10 @@ class BayesianOptimization(Optimizer):
                 self.samples[isample].position[idim] = np.clip(position_coordinate,self.search_interval[idim][0],self.search_interval[idim][1])
 
     def updateSamplesForExploration(self):
+        # after the first iteration, the number of samples is the one chosen by the user for each iteration
+        self.number_of_samples_per_iteration = self.number_of_samples_after_first_iteration
+        while (len(self.samples)<self.number_of_samples_per_iteration):
+            self.samples.append(RandomSearchSample(np.zeros(self.number_of_dimensions)))
         # pick new samples
         self.chooseNewPositionsToExplore()
         self.iteration_number = self.iteration_number+1

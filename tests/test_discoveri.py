@@ -18,6 +18,7 @@ input_parameters_names = ["x","y"]
 optimization_methods   = [("Random Search"                       ,10, 8,{}),
                           ("Grid Search"                         ,10, 8,{"samples_per_dimension":[8,10]}),
                           ("Bayesian Optimization"               , 2,10,{"length_scale":0.3}),
+                          ("Bayesian Optimization"               , 1,15,{"length_scale":0.3,"number_of_initial_random_samples":5,"use_Halton_sequence":False}),
                           ("Particle Swarm Optimization"         ,10,20,{"c1":1.5,"c2":1.5,"w":0.7}),
                           ("Particle Swarm Optimization"         ,12,20,{"use_multiple_swarms":True,"subswarm_size":4,"subswarm_regrouping":True}),
                           ("Adaptive Particle Swarm Optimization",10,20,{}),
@@ -45,12 +46,16 @@ def test_optimization_methods(tmp_path,optimization_method,number_of_samples_per
     optimization_run,history = executeOptimizationRun(tmp_path/"run_0",*parameters,random_seed=1)
 
     # all the evaluations are written, and their positions are in the search interval
-    assert len(history)==number_of_samples_per_iteration*number_of_iterations
+    number_of_initial_samples = hyperparameters.get("number_of_initial_random_samples",number_of_samples_per_iteration)
+    assert len(history)==number_of_initial_samples+number_of_samples_per_iteration*(number_of_iterations-1)
+    assert (history["configuration"]==np.arange(len(history))).all()
     for name,interval in zip(input_parameters_names,search_interval):
         assert history[name].between(interval[0],interval[1]).all()
 
-    # the file contains the same numbers used by the optimizer
-    history_optimizer        = optimization_run.optimizer.history_samples_positions_and_function_values.reshape(len(history),3)
+    # the file contains the same numbers used by the optimizer, whose history is not defined
+    # where an iteration has less samples than the others
+    history_optimizer        = optimization_run.optimizer.history_samples_positions_and_function_values.reshape(-1,3)
+    history_optimizer        = history_optimizer[~np.isnan(history_optimizer[:,2])]
     assert np.allclose(history[["x","y","function_value"]].to_numpy(),history_optimizer)
     assert np.isclose(optimization_run.optimizer.optimum_function_value,history["function_value"].max())
 
@@ -158,7 +163,9 @@ columns_to_compare           = ["configuration","iteration","sample","x","y","fu
 def test_restart(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
     parameters               = (optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters)
     # a run interrupted during iteration 7
-    executeInterruptedRun(tmp_path/"run_1",*parameters,number_of_evaluations=6*number_of_samples_per_iteration+1,random_seed=1)
+    number_of_initial_samples = hyperparameters.get("number_of_initial_random_samples",number_of_samples_per_iteration)
+    number_of_evaluations    = number_of_initial_samples+5*number_of_samples_per_iteration+1
+    executeInterruptedRun(tmp_path/"run_1",*parameters,number_of_evaluations=number_of_evaluations,random_seed=1)
     files_run_1              = {name:open(tmp_path/"run_1"/name,"rb").read() for name in os.listdir(tmp_path/"run_1")}
 
     # with the same parameters, the results are identical to those of a run without interruption

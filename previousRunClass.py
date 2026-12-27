@@ -84,6 +84,8 @@ class previousRun:
             if (parameters[name]!=previous_parameters[name]):
                 print("  "+name+" changed from "+str(previous_parameters[name])+" to "+str(parameters[name]))
         hyperparameters_used_only_at_the_start     = ["initial_step_size","subswarms_distribution"]
+        if (optimization_method=="Bayesian Optimization"):
+            hyperparameters_used_only_at_the_start+= ["number_of_initial_random_samples","use_Halton_sequence"]
         if ( (optimization_method=="Adaptive Particle Swarm Optimization") and (self.number_of_iterations>1) ):
             hyperparameters_used_only_at_the_start+= ["c1","c2","w"]
         for name in sorted(set(hyperparameters)|set(previous_hyperparameters)):

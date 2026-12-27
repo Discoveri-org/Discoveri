@@ -19,11 +19,12 @@ runs_to_read                        = sorted([directory for directory in os.list
 #### Read all data from each run
 histories                           = [pd.read_csv(os.path.join(run,history_filename)) for run in runs_to_read]
 
-##### assuming that all runs have the same number of samples per iteration,
+##### assuming that all runs have the same number of samples at each iteration,
 ##### use only the iterations present in all the runs
-number_of_samples_per_iteration     = histories[0]["sample"].nunique()
 number_of_iterations                = min([history["iteration"].max() for history in histories])
 iterations                          = np.arange(1,number_of_iterations+1)
+# the number of samples can be different for each iteration
+number_of_evaluations               = histories[0].groupby("iteration").size().cumsum().to_numpy()[0:number_of_iterations]
 
 history_optimization_runs           = np.zeros(shape=(number_of_iterations,len(runs_to_read)))
 history_time_runs                   = np.zeros(shape=(number_of_iterations,len(runs_to_read)))
@@ -86,9 +87,9 @@ for irun in range(0,len(runs_to_read)):
         label="individual, "+optimization_method
     else:
         label=""
-    plt.plot(iterations*number_of_samples_per_iteration,history_optimization_runs[:,irun],color=color,label=label,alpha=0.3,linewidth=0.8)
-plt.plot(iterations*number_of_samples_per_iteration,np.average(history_optimization_runs,axis=1 ),label="average, "+optimization_method ,color=color)
-plt.fill_between(iterations*number_of_samples_per_iteration,np.average(history_optimization_runs,axis=1)-np.std(history_optimization_runs,axis=1 ),np.average(history_optimization_runs,axis=1 )+np.std(history_optimization_runs,axis=1 ),color=color,alpha=0.1)
+    plt.plot(number_of_evaluations,history_optimization_runs[:,irun],color=color,label=label,alpha=0.3,linewidth=0.8)
+plt.plot(number_of_evaluations,np.average(history_optimization_runs,axis=1 ),label="average, "+optimization_method ,color=color)
+plt.fill_between(number_of_evaluations,np.average(history_optimization_runs,axis=1)-np.std(history_optimization_runs,axis=1 ),np.average(history_optimization_runs,axis=1 )+np.std(history_optimization_runs,axis=1 ),color=color,alpha=0.1)
 
 plt.xlabel("Number of function evaluations")
 plt.ylabel("Maximum objective function value found")
