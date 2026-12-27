@@ -113,7 +113,7 @@ class Optimizer:
         return {}
         
     def updateOptimumFunctionValueAndPosition(self):
-        function_values_of_samples   = [self.samples[isample].optimum_function_value for isample in range(0,self.number_of_samples_per_iteration)]
+        function_values_of_samples   = [sample.optimum_function_value for sample in self.samples]
         self.optimum_function_value  = max(function_values_of_samples)
         self.optimum_position        = self.samples[function_values_of_samples.index(self.optimum_function_value)].optimum_position
         
@@ -184,6 +184,30 @@ class RandomSearch(Optimizer):
     def updateSamplesForExploration(self):
         # randomly choose new samples, store position history
         self.pseudorandomlyExtractNewPositionsToExplore()
+
+class UserDefinedSamples(Optimizer):
+    # the function is evaluated at the positions provided by the user, without optimizing it
+    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, positions, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+        self.checkHyperparameters(["positions"])
+
+        self.positions = positions
+        print("Number of positions to sample            = ",len(self.positions))
+
+        # the last iteration can have fewer samples than the others:
+        # the elements of the history without a sample are not defined
+        self.history_samples_positions_and_function_values[:] = np.nan
+
+        for isample in range(0,self.number_of_samples_per_iteration):
+            self.samples.append(RandomSearchSample(self.positions[isample].copy()))
+            self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = self.positions[isample]
+
+    def updateSamplesForExploration(self):
+        self.iteration_number                = self.iteration_number+1
+        index_first_sample                   = self.iteration_number*self.history_samples_positions_and_function_values.shape[1]
+        self.number_of_samples_per_iteration = min(self.number_of_samples_per_iteration,len(self.positions)-index_first_sample)
+        for isample in range(0,self.number_of_samples_per_iteration):
+            self.samples[isample].position[:] = self.positions[index_first_sample+isample]
 
 class GridSearch(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):

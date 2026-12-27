@@ -57,6 +57,7 @@ The next two subsections will detail the parameters that can be provided to the 
 At the moment the available options are:
   - `"Grid Search"`
   - `"Random Search"`
+  - `"User-Defined Samples"`
   - `"Bayesian Optimization"`
   - `"Particle Swarm Optimization"`
   - `"Adaptive Particle Swarm Optimization"`
@@ -119,7 +120,9 @@ An optimization run with simulations cannot be started in a folder that already 
 Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.
 An error is raised if a hyperparameter that is not used by the chosen optimization technique is provided.
 
-The techniques can be divided in three groups:
+If you want to sample `f(X)` without optimizing it, use `"User-Defined Samples"` for a list of chosen positions, `"Grid Search"` for a regular grid, or `"Random Search"` for positions distributed in the whole search space.
+
+The optimization techniques can be divided in three groups:
 - **baselines** (`"Grid Search"`, `"Random Search"`): the previous results are not used to choose the next positions;
 - **evolutionary computation**: at each iteration a group of positions is evaluated, and the best results are used to choose the next ones. These methods are often simply called evolutionary algorithms. The main difference between them is what passes from one iteration to the next:
   - `"Particle Swarm Optimization"`, `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`: a group of particles, which move in the search space and remember the best positions that they have visited. They are also called swarm intelligence methods;
@@ -133,6 +136,11 @@ The hyperparameters of each technique are described below.
 Optimizer hyperparameters:
   - `samples_per_dimension` a list of `number_of_dimensions` integers, whose product must be equal to the product of `number_of_samples_per_iteration` and `number_of_iterations`.
   
+- `"User-Defined Samples"`: `f(X)` is evaluated at the positions provided by the user, without optimizing it. This is useful to launch selected simulations, or to repeat the same position several times to measure the noise of the results.
+`search_interval` and `number_of_iterations` can be omitted. By default, all the positions are evaluated in one iteration, i.e. all the simulations are launched together. If `number_of_samples_per_iteration` is provided, the positions are evaluated in groups of that size, in the given order; the last group can be smaller.
+Hyperparameter:
+  - `positions`: list or `numpy` array with one row for each sample, containing the values of its `number_of_dimensions` parameters. For example, `positions = [[2.,13.],[2.5,14.],[3.,12.5]]` defines three samples of two parameters.
+
 - `"Random Search"`: in this optimization method, the array `X` for each sample of each iteration is generated pseudo-randomly, with a uniform distribution within the `search_interval`. 
 Optimizer hyperparameter:
   - `use_Halton_sequence` (default value = `True`): if `True`, a scrambled Halton sequence (https://en.wikipedia.org/wiki/Halton_sequence) is used to draw the samples. Otherwise, they are drawn using `numpy.random.uniform` scaled and shifted for each dimension to draw `X` from the `search_interval` of interest.

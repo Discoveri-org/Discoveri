@@ -18,6 +18,7 @@ class outputManager:
         self.print_samples_coordinates       = print_samples_coordinates
 
         self.starting_time                   = 0.
+        self.number_of_evaluations           = 0
 
         # best case found until now
         self.best_function_value             = float('-inf')
@@ -84,6 +85,8 @@ class outputManager:
         time_s      = round(time.time()-self.starting_time,3)
         self.writeRowInHistoryFile([configuration_id,iteration+1,isample]+coordinates+[repr(float(function_value)),"finished",time_s],mode="a")
 
+        self.number_of_evaluations += 1
+
         if (function_value>self.best_function_value):
             self.best_function_value   = function_value
             self.best_position         = np.array(position)
@@ -135,8 +138,7 @@ class outputManager:
             os.replace(name_temporary_file,self.name_optimizer_history_file)
 
     def end(self):
-        number_of_evaluations = self.number_of_iterations*self.number_of_samples_per_iteration
-        self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+str(number_of_evaluations)+" evaluations | "+self.elapsedTimeToPrint())
+        self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+str(self.number_of_evaluations)+" evaluations | "+self.elapsedTimeToPrint())
         if (self.best_position is not None):
             self.printLine(" Best case, found at iteration "+str(self.best_configuration_id//self.number_of_samples_per_iteration+1))
             self.printBestCase()

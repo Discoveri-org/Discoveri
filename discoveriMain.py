@@ -36,7 +36,7 @@ class optimizationRun:
                  name_log_file_simulations="", word_marking_end_of_simulation_in_log_file="",
                  path_executable="", path_input_namelist="", name_input_namelist="",
                  path_submission_script="", path_second_submission_script="",
-                 optimization_method="", number_of_samples_per_iteration=1, number_of_dimensions=None, search_interval=[[0., 1.]],
+                 optimization_method="", number_of_samples_per_iteration=None, number_of_dimensions=None, search_interval=None,
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
                  input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,
                  iterations_between_prints=1,print_samples_coordinates=False,**kwargs):
@@ -47,6 +47,38 @@ class optimizationRun:
         if (random_seed is not None):
             random.seed(random_seed)
             np.random.seed(random_seed)
+
+        # with samples defined by the user, these parameters can be deduced from their positions
+        if (optimization_method == "User-Defined Samples"):
+            if ("positions" not in kwargs):
+                raise ValueError("positions must be provided with 'User-Defined Samples'.")
+            positions           = np.array(kwargs["positions"],dtype=float)
+            kwargs["positions"] = positions
+            if ( (positions.ndim!=2) or (positions.size==0) ):
+                raise ValueError("positions must contain a row for each sample, with the values of its parameters, e.g. [[1.,2.],[3.,4.]].")
+            if (np.all(np.isfinite(positions))==False):
+                raise ValueError("positions contains values that are not finite.")
+            if (search_interval is None):
+                search_interval = [[np.min(positions[:,idim]),np.max(positions[:,idim])] for idim in range(0,positions.shape[1])]
+            if (len(search_interval)!=positions.shape[1]):
+                raise ValueError("positions contains "+str(positions.shape[1])+" parameters, but search_interval contains "+str(len(search_interval))+" intervals.")
+            for idim in range(0,positions.shape[1]):
+                if ( np.any(positions[:,idim]<search_interval[idim][0]) or np.any(positions[:,idim]>search_interval[idim][1]) ):
+                    raise ValueError("some positions are outside search_interval in the dimension "+str(idim)+".")
+            if (number_of_samples_per_iteration is None):
+                number_of_samples_per_iteration = len(positions)
+            number_of_samples_per_iteration     = min(number_of_samples_per_iteration,len(positions))
+            # the last iteration can have fewer samples than the others
+            necessary_number_of_iterations      = int(np.ceil(len(positions)/number_of_samples_per_iteration))
+            if (number_of_iterations is None):
+                number_of_iterations = necessary_number_of_iterations
+            if (number_of_iterations != necessary_number_of_iterations):
+                raise ValueError("number_of_iterations must be "+str(necessary_number_of_iterations)+" to evaluate all the "+str(len(positions))+" positions, or it can be omitted.")
+
+        if (number_of_samples_per_iteration is None):
+            number_of_samples_per_iteration = 1
+        if (search_interval is None):
+            search_interval = [[0.,1.]]
 
         # the number of dimensions is the number of intervals in search_interval
         if (number_of_dimensions is None):
@@ -118,6 +150,12 @@ class optimizationRun:
                                                               number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
                                                               search_interval=search_interval, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
+        elif (self.optimization_method == "User-Defined Samples"):
+            # evaluate the function at the positions defined by the user
+            self.optimizer             = UserDefinedSamples   (name=optimization_method,                                      \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
+                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              **kwargs )
         elif (self.optimization_method == "Grid Search"):
             # initialize a Grid Search
             self.optimizer             = GridSearch           (name=optimization_method,                                      \
@@ -170,7 +208,7 @@ class optimizationRun:
                                                               **kwargs )
 
         else:
-            print("Error, the optimization_method must be either 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'Adaptive Particle Swarm Optimization', 'FST-PSO', 'Genetic Algorithm' or 'CMA-ES' \n")
+            print("Error, the optimization_method must be either 'User-Defined Samples', 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'Adaptive Particle Swarm Optimization', 'FST-PSO', 'Genetic Algorithm' or 'CMA-ES' \n")
             sys.exit()
 
 
