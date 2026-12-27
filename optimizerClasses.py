@@ -897,7 +897,7 @@ class ParticleSwarmOptimization(Optimizer):
         shuffled_particle_indices = list(range(self.number_of_samples_per_iteration))
         random.shuffle(shuffled_particle_indices)
         for iswarm in range(0,self.number_of_subswarms):
-            self.particles_indices_in_subswarm[iswarm] = np.asarray(shuffled_particle_indices[iswarm*self.subswarm_size:(iswarm+1)*self.subswarm_size])
+            self.particles_indices_in_subswarm[iswarm] = np.sort(shuffled_particle_indices[iswarm*self.subswarm_size:(iswarm+1)*self.subswarm_size])
         self.updateSubswarmIndexOfParticles()
 
         for iparticle in range(0,self.number_of_samples_per_iteration):
@@ -1055,7 +1055,7 @@ class BayesianOptimization(Optimizer):
         else: # if it is one of the next iterations
             # add the new samples to the dataset
             for isample in range(0,self.number_of_samples_per_iteration):
-                self.X = np.vstack((self.X, self.XsamplesChosenWithSurrogateModel[isample]))
+                self.X = np.vstack((self.X, self.samples[isample].position/np.asarray(self.search_interval_size)))
                 self.y = np.vstack((self.y, self.history_samples_positions_and_function_values[self.iteration_number,isample,self.number_of_dimensions]))
             # fit to the whole dataset including the new observations
             self.model.fit(self.X, self.y)
@@ -1117,8 +1117,10 @@ class GeneticAlgorithm(Optimizer):
             self.samples.append(RandomSearchSample(position))
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
 
-    def updateSamplesForExploration(self):
+    def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
         self.updatePopulation()
+
+    def updateSamplesForExploration(self):
         for isample in range(0,self.number_of_samples_per_iteration):
             index_parent_1,index_parent_2    = self.chooseParents()
             child_position                   = self.crossover(self.population_positions[index_parent_1],self.population_positions[index_parent_2])
@@ -1236,8 +1238,10 @@ class CMAES(Optimizer):
         for isample in range(0,self.number_of_samples_per_iteration):
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = self.samples[isample].position[:]
 
-    def updateSamplesForExploration(self):
+    def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
         self.adaptDistribution()
+
+    def updateSamplesForExploration(self):
         self.iteration_number = self.iteration_number+1
         self.drawSamples()
 
