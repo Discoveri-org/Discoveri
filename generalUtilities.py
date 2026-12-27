@@ -4,6 +4,7 @@
 
 import os,sys
 import time
+import random
 import numpy as np
 
 # these imports are necessary for the Bayesian Optimization
@@ -35,6 +36,22 @@ def printLogo():
 def getConfigurationName(configuration_id):
     # name of a configuration, and of its directory if the function to optimize is the result of a simulation
     return "Config_id_"+str(configuration_id).zfill(7)
+
+
+def getStateOfRandomGenerators():
+    # state of the generators of the modules random and numpy.random, as an array of integers and an array of floats
+    _,integers_random,gauss_next                         = random.getstate()
+    _,integers_numpy,position,has_gauss,cached_gaussian  = np.random.get_state()
+    if (gauss_next is None):
+        gauss_next                                       = np.nan
+    return np.array([*integers_random,*integers_numpy,position,has_gauss],dtype=np.uint32),np.array([gauss_next,cached_gaussian])
+
+def setStateOfRandomGenerators(integers,floats):
+    # restore a state obtained with getStateOfRandomGenerators
+    number_of_integers_random = len(random.getstate()[1])
+    gauss_next                = None if np.isnan(floats[0]) else float(floats[0])
+    random.setstate((3,tuple(int(integer) for integer in integers[0:number_of_integers_random]),gauss_next))
+    np.random.set_state(("MT19937",integers[number_of_integers_random:-2],int(integers[-2]),int(integers[-1]),float(floats[1])))
 
 
 # function to compute the evolutionary state in Adaptive Particle Swarm Optimization
