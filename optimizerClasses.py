@@ -19,6 +19,7 @@ from FuzzyLogicUtilitiesForFSTPSO import *
 # these imports are necessary for the Bayesian Optimization
 import warnings
 from scipy.stats import norm
+from scipy.optimize import minimize
 from sklearn.gaussian_process import GaussianProcessRegressor
 from warnings import catch_warnings
 from warnings import simplefilter
@@ -135,28 +136,7 @@ class Optimizer:
             self.updateSampleOptimumFunctionValueAndOptimumPosition(isample,function_value,sample.position[:])
             
     # Optimize the acquisition function
-    def optimizeAcquisitionFunction(self,number_of_new_samples_to_choose):
-        
-        # this function will pick the (maybe) best number_new_samples positions
-        # to try, found by the a acquisition function 
-        
-        # Vectorized version
-        # Generate normalized test points
-        X_test_with_surrogate_model = np.random.uniform(
-            [interval[0] / size for interval, size in zip(self.search_interval, self.search_interval_size)],
-            [interval[1] / size for interval, size in zip(self.search_interval, self.search_interval_size)],
-            size=(self.number_of_tests, self.number_of_dimensions)
-        )
 
-        # Calculate acquisition scores on test points
-        scores = getExpectedImprovementAcquisitionFunctionResult(self.model,X_test_with_surrogate_model,self.X, self.xi)
-
-        # Select top samples based on acquisition scores
-        best_indices  = np.argsort(scores)[::-1][:number_of_new_samples_to_choose]
-        XsamplesChosenWithSurrogateModel = X_test_with_surrogate_model[best_indices]
-
-        return XsamplesChosenWithSurrogateModel         
-            
 class RandomSearch(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
@@ -985,14 +965,56 @@ class BayesianOptimization(Optimizer):
             self.samples.append(random_sample)
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
     
+    def maximizeAcquisitionFunction(self,model,X):
+        # find the normalized position where the acquisition function is maximum
+        lower_limits = np.array([interval[0]/size for interval,size in zip(self.search_interval,self.search_interval_size)])
+        upper_limits = np.array([interval[1]/size for interval,size in zip(self.search_interval,self.search_interval_size)])
+
+        # evaluate the acquisition function at random test points and pick the best one
+        X_test       = np.random.uniform(lower_limits,upper_limits,size=(self.number_of_tests,self.number_of_dimensions))
+        scores       = np.ravel(getExpectedImprovementAcquisitionFunctionResult(model,X_test,X,self.xi))
+        best_x_test  = X_test[np.argmax(scores)]
+        best_score   = np.max(scores)
+        if not (best_score > 0.):
+            return best_x_test
+
+        # starting from this point, find the nearest local maximum with a gradient-based method.
+        # The acquisition function is normalized to have values of the order of 1
+        def functionToMinimize(x):
+            return -np.ravel(getExpectedImprovementAcquisitionFunctionResult(model,x.reshape(1,-1),X,self.xi))[0]/best_score
+        result       = minimize(functionToMinimize,best_x_test,method="L-BFGS-B",bounds=list(zip(lower_limits,upper_limits)))
+        if (result.fun < -1.):
+            return np.clip(result.x,lower_limits,upper_limits)
+        return best_x_test
+
     def chooseNewPositionsToExplore(self):
-        
-        self.XsamplesChosenWithSurrogateModel = self.optimizeAcquisitionFunction(self.number_of_samples_per_iteration)
+        # The samples are chosen one after the other with the Kriging Believer method, described in
+        # D. Ginsbourger, R. Le Riche, L. Carraro, Computational Intelligence in Expensive Optimization Problems, 131 (2010):
+        # after choosing a sample, its function value is assumed equal to the prediction of the surrogate model,
+        # to choose the next sample of the same iteration far enough from it.
+        # The predicted values are used only here, they are not added to the data self.X, self.y
+        model = self.model
+        X     = self.X
+        y     = self.y
+        for isample in range(0,self.number_of_samples_per_iteration):
+            new_x = self.maximizeAcquisitionFunction(model,X)
+            self.XsamplesChosenWithSurrogateModel[isample,:] = new_x
+
+            if (isample < self.number_of_samples_per_iteration-1):
+                predicted_function_value,_ = predictFunctionValueWithSurrogateModel(model,new_x.reshape(1,-1))
+                X     = np.vstack((X,new_x))
+                y     = np.vstack((y,np.ravel(predicted_function_value)[0]))
+                # keep the kernel parameters found with the real data.
+                # alpha is added to the diagonal of the kernel matrix, for the numerical stability with nearby points
+                model = GaussianProcessRegressor(kernel=self.model.kernel_,optimizer=None,normalize_y=True,alpha=1e-8).fit(X,y)
+
         # denormalize because XsamplesChosenWithSurrogateModel is normalized, but the positions are not
-        for isample in range(self.number_of_samples_per_iteration):
+        for isample in range(0,self.number_of_samples_per_iteration):
             for idim in range(0,self.number_of_dimensions):
-                self.samples[isample].position[idim] = self.XsamplesChosenWithSurrogateModel[isample,idim]*self.search_interval_size[idim] 
-            
+                position_coordinate                  = self.XsamplesChosenWithSurrogateModel[isample,idim]*self.search_interval_size[idim]
+                # avoid positions outside the search interval due to the finite precision
+                self.samples[isample].position[idim] = np.clip(position_coordinate,self.search_interval[idim][0],self.search_interval[idim][1])
+
     def updateSamplesForExploration(self):
         # pick new samples
         self.chooseNewPositionsToExplore()
