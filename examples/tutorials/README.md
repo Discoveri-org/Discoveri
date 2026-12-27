@@ -1,0 +1,8 @@
+# Tutorials
+
+These Jupyter notebooks introduce the optimization methods available in ``:Discoveri``. If it is your first optimization, start from Tutorial 1. Each notebook can be launched independently of the others, but it must be launched from this folder.
+
+| | Tutorial | What you will learn |
+|---|---|---|
+| 1 | [Grid Search and Random Search](01_grid_search_and_random_search.ipynb) | how to launch an optimization and read its results, when to use each of these two methods, and how to measure the convergence |
+| 2 | [Particle Swarm Optimization](02_particle_swarm_optimization.ipynb) | how a swarm of particles explores the search space, and the effect of its hyperparameters |

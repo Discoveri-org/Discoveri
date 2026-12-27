@@ -45,7 +45,7 @@ An input file for ``:Discoveri`` needs to import the library, and set the genera
 
 Afterwards, an `optimizationRun` object is initialized. The method `execute()` of this object will perform the optimization. Optionally, at the end of the run you can easily dump all the optimization run data in a `pickle` file.
 
-If you are new to ``:Discoveri``, start from the tutorials (Jupyter notebooks) in the folder `examples/tutorials`. They must be launched from that folder.
+If you are new to ``:Discoveri``, start from the tutorials (Jupyter notebooks) in the folder `examples/tutorials`. See the [index of the tutorials](examples/tutorials/README.md).
 See the `examples` folder for other examples of optimizations using ``:Discoveri``.
 
 The next two subsections will detail the parameters that can be provided to the initializer of the `optimizationRun`. Many of these parameters, e.g. the hyperparameters of the various optimization methods, have also default values, thus they don't always have to be provided.
