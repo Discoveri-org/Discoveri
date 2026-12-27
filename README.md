@@ -119,6 +119,16 @@ An optimization run with simulations cannot be started in a folder that already 
 Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.
 An error is raised if a hyperparameter that is not used by the chosen optimization technique is provided.
 
+The techniques can be divided in three groups:
+- **baselines** (`"Grid Search"`, `"Random Search"`): the previous results are not used to choose the next positions;
+- **evolutionary computation**: at each iteration a group of positions is evaluated, and the best results are used to choose the next ones. These methods are often simply called evolutionary algorithms. The main difference between them is what passes from one iteration to the next:
+  - `"Particle Swarm Optimization"`, `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`: a group of particles, which move in the search space and remember the best positions that they have visited. They are also called swarm intelligence methods;
+  - `"Genetic Algorithm"`: the best positions, which are combined to obtain the new ones;
+  - `"CMA-ES"`: only a probability distribution, from which all the new positions are drawn;
+- **methods with a surrogate model** (`"Bayesian Optimization"`): the next positions are chosen with a model of the function, built with all the previous results.
+
+The hyperparameters of each technique are described below.
+
 - `"Grid Search"`: the arrays `X` of the `number_of_samples_per_iteration` samples are evenly distributed in each dimension `idim` between `search_interval[idim][0]` and `search_interval[idim][1]`, with `samples_per_dimension[idim]` samples.
 Optimizer hyperparameters:
   - `samples_per_dimension` a list of `number_of_dimensions` integers, whose product must be equal to the product of `number_of_samples_per_iteration` and `number_of_iterations`.
