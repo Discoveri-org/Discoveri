@@ -1,7 +1,7 @@
 ##### Purpose     : automatic tests, launched by GitHub at each push (see .github/workflows/tests.yml).
 #####               They can also be launched with the command: python3 -m pytest tests
 
-import os,sys,subprocess,glob
+import os,sys,subprocess,glob,json
 import numpy as np
 import pandas as pd
 import pytest
@@ -106,6 +106,15 @@ def runScript(path_script,directory):
 @pytest.mark.parametrize("path_example",sorted(glob.glob(path_discoveri+"/examples/input*.py")),ids=os.path.basename)
 def test_examples(tmp_path,path_example):
     runScript(path_example,tmp_path)
+
+@pytest.mark.parametrize("path_tutorial",sorted(glob.glob(path_discoveri+"/examples/tutorials/*.ipynb")),ids=os.path.basename)
+def test_tutorials(tmp_path,path_tutorial):
+    # run the code cells of the notebook as a script
+    with open(path_tutorial,encoding="utf-8") as file:
+        cells                = json.load(file)["cells"]
+    with open(tmp_path/"tutorial.py","w",encoding="utf-8") as file:
+        file.write("\n".join("".join(cell["source"]) for cell in cells if cell["cell_type"]=="code"))
+    runScript(tmp_path/"tutorial.py",tmp_path)
 
 @pytest.mark.parametrize("optimization_method,script",[("FST-PSO","readAndPlotFSTPSOHistoryHyperparameters.py"),
                                                        ("Adaptive Particle Swarm Optimization","readAndPlotAdaptiveParticleSwarmOptimizationHistoryHyperparameters.py")])
