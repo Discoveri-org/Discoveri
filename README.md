@@ -71,6 +71,7 @@ At the moment the available options are:
 - `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the file `optimizer_history.npz`, which is necessary to restart from a given iteration. The results in `optimization_history.csv` are always written as soon as they are available.
 - `iterations_between_prints`(integer, default 1): number of iterations between the messages printed at screen. In a printed iteration, the function value of each sample is printed as soon as it is available. At the end of the iteration, the best case found since the start of the run is printed. The last iteration is always printed.
 - `print_samples_coordinates`(default `False`): if `True`, also the position `X` of each sample is printed in the printed iterations.
+- `print_output`(default `True`): if `False`, no message is printed at screen, except the warnings and the errors. The files with the results are always written. It is useful when many optimization runs are launched by the same script, e.g. to compute an average.
 
 - `random_seed`(integer, optional): seed of the random number generators. Two optimization runs with the same parameters and the same `random_seed` explore the same positions. By default, each run is different.
 

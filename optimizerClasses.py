@@ -91,13 +91,13 @@ class Optimizer:
                 raise ValueError("'"+hyperparameter+"' is not a hyperparameter of "+self.name+". Available hyperparameters: "+", ".join(available_hyperparameters)+".")
 
     def initialPrint(self,**kwargs):
-        print("")
-        print("Optimizer                                = ", self.name)
-        print("Number of iterations                     = ",self.number_of_iterations)
-        print("Number of dimensions                     = ",self.number_of_dimensions)
-        print("Number of samples per iteration          = ",self.number_of_samples_per_iteration)
-        print("Search interval                          = ",self.search_interval)
-        print("Hyperparameters provided by the user     = ",kwargs,"\n")
+        printMessage("")
+        printMessage("Optimizer                                = ", self.name)
+        printMessage("Number of iterations                     = ",self.number_of_iterations)
+        printMessage("Number of dimensions                     = ",self.number_of_dimensions)
+        printMessage("Number of samples per iteration          = ",self.number_of_samples_per_iteration)
+        printMessage("Search interval                          = ",self.search_interval)
+        printMessage("Hyperparameters provided by the user     = ",kwargs,"\n")
     
     def updateSamplesForExploration(self):
         print("In an optimizer, you must define a way to pick new positions to explore for each sample")
@@ -245,7 +245,7 @@ class UserDefinedSamples(Optimizer):
         self.checkHyperparameters(["positions"])
 
         self.positions = positions
-        print("Number of positions to sample            = ",len(self.positions))
+        printMessage("Number of positions to sample            = ",len(self.positions))
 
         # the last iteration can have fewer samples than the others:
         # the elements of the history without a sample are not defined
@@ -285,8 +285,8 @@ class GridSearch(Optimizer):
             print("ERROR: The product of the samples_per_dimension must be a multiple of the number_of_samples_per_iteration.")
             sys.exit()
         
-        print("\n -- hyperparameters used by the optimizer -- ")
-        print("samples_per_dimension                    = ",self.samples_per_dimension)
+        printMessage("\n -- hyperparameters used by the optimizer -- ")
+        printMessage("samples_per_dimension                    = ",self.samples_per_dimension)
         
         # create population of samples 
         for isample in range(self.number_of_samples_per_iteration):
@@ -358,14 +358,14 @@ class ParticleSwarmOptimization(Optimizer):
             sys.exit()
             
         
-        print("\n -- hyperparameters used by the optimizer -- ")
+        printMessage("\n -- hyperparameters used by the optimizer -- ")
         
-        print("boundary_conditions                      = ",self.boundary_conditions )
+        printMessage("boundary_conditions                      = ",self.boundary_conditions )
         
         # Choose if using multiple (almost) independent swarms searching in parallel for the optimum
         default_use_multiple_swarms   = False
         self.use_multiple_swarms      = kwargs.get('use_multiple_swarms', default_use_multiple_swarms)
-        print("use_multiple_swarms                      = ",self.use_multiple_swarms )
+        printMessage("use_multiple_swarms                      = ",self.use_multiple_swarms )
         
         # Choose if how to distribute the subswarms 
         # if "by_search_space_subdomains", each subswarm will be initially assigned to a different part of the domain
@@ -375,7 +375,7 @@ class ParticleSwarmOptimization(Optimizer):
         if ( (self.subswarms_distribution!="all_the_search_space") and (self.subswarms_distribution!="search_space_subdomains") ):
             raise ValueError("subswarms_distribution can be either 'all_the_search_space' or 'search_space_subdomains'.")
         if (self.use_multiple_swarms==True):
-            print("subswarms_distribution                   = ",self.subswarms_distribution )
+            printMessage("subswarms_distribution                   = ",self.subswarms_distribution )
         
         default_subswarm_size         = self.number_of_samples_per_iteration
         self.number_of_subswarms      = 1
@@ -387,9 +387,9 @@ class ParticleSwarmOptimization(Optimizer):
             if (self.number_of_samples_per_iteration%self.subswarm_size!=0):
                 print("ERROR: subswarm_size must divide number_of_samples_per_iteration evenly")
                 sys.exit()
-            print("subswarm_size                            = ",self.subswarm_size )
+            printMessage("subswarm_size                            = ",self.subswarm_size )
             self.number_of_subswarms  = int(self.number_of_samples_per_iteration/self.subswarm_size)
-            print("number_of_subswarms                      = ",self.number_of_subswarms )
+            printMessage("number_of_subswarms                      = ",self.number_of_subswarms )
         
         # If yes, the particles are randomly exchanged between subswarms every iterations_beween_subswarm_regrouping iterations
         # similarly to J.J. Liang, P.N. Suganthan, Proceedings 2005 IEEE Swarm Intelligence Symposium, 2005. SIS 2005,
@@ -432,14 +432,14 @@ class ParticleSwarmOptimization(Optimizer):
                 print("ERROR: w2 should be smaller than w")
                 sys.exit()
             
-            print("max_speed                                = ",self.max_speed )
-            print("c1                                       = ",self.c1)
-            print("c2                                       = ",self.c2)
-            print("w                                        = ",self.w)
+            printMessage("max_speed                                = ",self.max_speed )
+            printMessage("c1                                       = ",self.c1)
+            printMessage("c2                                       = ",self.c2)
+            printMessage("w                                        = ",self.w)
             if (self.w2 != self.w):
-                print("w1                                       = ",self.w1)
-                print("w2                                       = ",self.w2)
-            print("")
+                printMessage("w1                                       = ",self.w1)
+                printMessage("w2                                       = ",self.w2)
+            printMessage("")
 
         elif (self.name=="Adaptive Particle Swarm Optimization"):
             # from Z.-H. Zhan, J. Zhang, Y. Li; H. S.-H. Chung
@@ -509,14 +509,14 @@ class ParticleSwarmOptimization(Optimizer):
             for idim in range(0,self.number_of_dimensions):
                 self.max_speed[idim] = self.mu*(self.search_interval[idim][1]-self.search_interval[idim][0])
             
-            print("max_speed                                = ",self.max_speed                        )
-            print("c1 (initial)                             = ",self.c1                               )
-            print("c2 (initial)                             = ",self.c2                               )
-            print("w  (initial)                             = ",self.w                                )
-            print("perturbation_global_best_particle        = ",self.perturbation_global_best_particle)
-            print("mu_min                                   = ",self.mu_min                           )
-            print("mu_max                                   = ",self.mu_max                           )
-            print("")
+            printMessage("max_speed                                = ",self.max_speed                        )
+            printMessage("c1 (initial)                             = ",self.c1                               )
+            printMessage("c2 (initial)                             = ",self.c2                               )
+            printMessage("w  (initial)                             = ",self.w                                )
+            printMessage("perturbation_global_best_particle        = ",self.perturbation_global_best_particle)
+            printMessage("mu_min                                   = ",self.mu_min                           )
+            printMessage("mu_max                                   = ",self.mu_max                           )
+            printMessage("")
         
         elif (self.name=="FST-PSO"):
             # Version of Particle Swarm Optimization described in
@@ -1062,11 +1062,11 @@ class BayesianOptimization(Optimizer):
         self.kernel,self.model,self.XsamplesChosenWithSurrogateModel \
         = initializePredictiveModelForOptimization(number_of_samples_to_choose=self.number_of_samples_per_iteration,number_of_dimensions=self.number_of_dimensions,**kwargs)
         
-        print("\n -- hyperparameters used by the optimizer -- ")
-        print("number_of_tests                          = ",self.number_of_tests)
-        print("nu                                       = ",self.nu)
-        print("length_scale                             = ",self.length_scale)
-        print("length_scale_bounds                      = ",self.length_scale_bounds)
+        printMessage("\n -- hyperparameters used by the optimizer -- ")
+        printMessage("number_of_tests                          = ",self.number_of_tests)
+        printMessage("nu                                       = ",self.nu)
+        printMessage("length_scale                             = ",self.length_scale)
+        printMessage("length_scale_bounds                      = ",self.length_scale_bounds)
 
         # the first iteration can have a number of samples different from the others, to have more data to build the first model
         self.number_of_samples_after_first_iteration = self.number_of_samples_per_iteration
@@ -1083,9 +1083,9 @@ class BayesianOptimization(Optimizer):
         default_value_use_Halton_sequence            = True
         self.use_Halton_sequence                     = kwargs.get('use_Halton_sequence', default_value_use_Halton_sequence)
 
-        print("number_of_initial_random_samples         = ",self.number_of_initial_random_samples)
-        print("use_Halton_sequence                      = ",self.use_Halton_sequence)
-        print("")
+        printMessage("number_of_initial_random_samples         = ",self.number_of_initial_random_samples)
+        printMessage("use_Halton_sequence                      = ",self.use_Halton_sequence)
+        printMessage("")
         
         
         # Initial random samples, with coordinates between 0 and 1
@@ -1230,11 +1230,11 @@ class GeneticAlgorithm(Optimizer):
         if (self.mutation_distribution_index < 0.):
             raise ValueError("mutation_distribution_index must be larger than or equal to 0.")
 
-        print("\n -- hyperparameters used by the optimizer -- ")
-        print("crossover_extension                      = ",self.crossover_extension)
-        print("probability_of_mutation                  = ",self.probability_of_mutation)
-        print("mutation_distribution_index              = ",self.mutation_distribution_index)
-        print("")
+        printMessage("\n -- hyperparameters used by the optimizer -- ")
+        printMessage("crossover_extension                      = ",self.crossover_extension)
+        printMessage("probability_of_mutation                  = ",self.probability_of_mutation)
+        printMessage("mutation_distribution_index              = ",self.mutation_distribution_index)
+        printMessage("")
 
         self.lower_limits               = np.array([interval[0] for interval in self.search_interval],dtype=float)
         self.upper_limits               = np.array([interval[1] for interval in self.search_interval],dtype=float)
@@ -1337,9 +1337,9 @@ class CMAES(Optimizer):
         if ( (self.initial_step_size <= 0.) or (self.initial_step_size > 1.) ):
             raise ValueError("initial_step_size must be larger than 0. and smaller than or equal to 1.")
 
-        print("\n -- hyperparameters used by the optimizer -- ")
-        print("initial_step_size                        = ",self.initial_step_size)
-        print("")
+        printMessage("\n -- hyperparameters used by the optimizer -- ")
+        printMessage("initial_step_size                        = ",self.initial_step_size)
+        printMessage("")
 
         self.lower_limits               = np.array([interval[0] for interval in self.search_interval],dtype=float)
         self.upper_limits               = np.array([interval[1] for interval in self.search_interval],dtype=float)

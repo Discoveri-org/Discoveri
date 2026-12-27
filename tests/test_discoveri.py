@@ -69,6 +69,22 @@ def test_optimization_methods(tmp_path,optimization_method,number_of_samples_per
     if (optimization_method!="Grid Search"):
         assert not history["function_value"].equals(history_other_seed["function_value"])
 
+def test_print_output(tmp_path,capsys):
+    # without print_output, nothing is printed for all the methods, and the results are the same
+    for index_run,parameters in enumerate(optimization_methods):
+        _,history            = executeOptimizationRun(tmp_path/("printed_"+str(index_run)),*parameters,random_seed=1)
+        assert "Start of the optimization run" in capsys.readouterr().out
+        _,history_not_printed= executeOptimizationRun(tmp_path/("not_printed_"+str(index_run)),*parameters,random_seed=1,print_output=False)
+        assert capsys.readouterr().out==""
+        assert history["function_value"].equals(history_not_printed["function_value"])
+
+    # warnings are always printed
+    executeOptimizationRun(tmp_path/"run_1","CMA-ES",10,5,{},random_seed=1,print_output=False)
+    executeOptimizationRun(tmp_path/"run_2","CMA-ES",10,6,{"initial_step_size":0.1},restart_from=str(tmp_path/"run_1"),print_output=False)
+    output                   = capsys.readouterr().out
+    assert "WARNING" in output
+    assert "Restart from iteration" not in output
+
 def prepareSimulationFiles(directory):
     # files of a "simulation" that writes the function value in a file
     with open(directory/"namelist.py","w") as file:

@@ -3,6 +3,8 @@
 import os,csv,json
 import numpy as np
 
+from generalUtilities import printMessage
+
 class previousRun:
     def __init__(self,directory="",restart_iteration=None):
 
@@ -79,10 +81,10 @@ class previousRun:
                 raise ValueError(name+" cannot change at restart.")
 
         # print the parameters that change
-        print("Restart from iteration "+str(self.number_of_iterations)+" of "+self.directory)
+        printMessage("Restart from iteration "+str(self.number_of_iterations)+" of "+self.directory)
         for name in ["search_interval","number_of_samples_per_iteration","number_of_iterations"]:
             if (parameters[name]!=previous_parameters[name]):
-                print("  "+name+" changed from "+str(previous_parameters[name])+" to "+str(parameters[name]))
+                printMessage("  "+name+" changed from "+str(previous_parameters[name])+" to "+str(parameters[name]))
         hyperparameters_used_only_at_the_start     = ["initial_step_size","subswarms_distribution"]
         if (optimization_method=="Bayesian Optimization"):
             hyperparameters_used_only_at_the_start+= ["number_of_initial_random_samples","use_Halton_sequence"]
@@ -90,7 +92,7 @@ class previousRun:
             hyperparameters_used_only_at_the_start+= ["c1","c2","w"]
         for name in sorted(set(hyperparameters)|set(previous_hyperparameters)):
             if (hyperparameters.get(name)!=previous_hyperparameters.get(name)):
-                print("  "+name+" changed from "+str(previous_hyperparameters.get(name,"default"))+" to "+str(hyperparameters.get(name,"default")))
+                printMessage("  "+name+" changed from "+str(previous_hyperparameters.get(name,"default"))+" to "+str(hyperparameters.get(name,"default")))
                 if (name in hyperparameters_used_only_at_the_start):
                     print("  WARNING: "+name+" is used only at the start of an optimization, this change has no effect.")
-        print("")
+        printMessage("")

@@ -85,7 +85,7 @@ class outputManager:
 
     def printLine(self,line=""):
         # the text is written immediately, also when the output is redirected to a file
-        print(line,flush=True)
+        printMessage(line,flush=True)
 
     def printTitle(self,title):
         self.printLine()

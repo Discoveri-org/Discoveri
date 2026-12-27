@@ -41,8 +41,10 @@ class optimizationRun:
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
                  input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,
                  iterations_between_prints=1,print_samples_coordinates=False,restart_from=None,restart_iteration=None,
-                 maximum_number_of_simulations_in_parallel=None,**kwargs):
+                 maximum_number_of_simulations_in_parallel=None,print_output=True,**kwargs):
                  
+        self.print_output                = print_output
+        setPrintOutput(self.print_output)
         printLogo()
 
         # all the random numbers used by the optimizers depend on these two generators
@@ -267,6 +269,8 @@ class optimizationRun:
 
     def execute(self):
 
+        # another optimization run could have been created with a different value
+        setPrintOutput(self.print_output)
         self.output_manager.start()
 
         first_iteration = 0

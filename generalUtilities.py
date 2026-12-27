@@ -18,19 +18,30 @@ from sklearn.gaussian_process.kernels import RBF
 from sklearn.gaussian_process.kernels import ConstantKernel
 
 
+# if False, the messages are not printed. Warnings and errors are always printed
+messages_are_printed = True
+
+def setPrintOutput(print_output):
+    global messages_are_printed
+    messages_are_printed = print_output
+
+def printMessage(*args,**kwargs):
+    if (messages_are_printed==True):
+        print(*args,**kwargs)
+
 def printLogo():
-    print("                                                                                  ")       
-    print("             _____    _                                              _            ")  
-    print(r"         _  |  __ \  (_)                                            (_)           ")
-    print("        (_) | |  | |  _   ___    ___    ___   __   __   ___   _ __   _            ")  
-    print(r"         _  | |  | | | | / __|  / __|  / _ \  \ \ / /  / _ \ | '__| | |           ")
-    print(r"        (_) | |__| | | | \__ \ | (__  | (_) |  \ V /  |  __/ | |    | |           ")
-    print(r"            |_____/  |_| |___/  \___|  \___/    \_/    \___| |_|    |_|           ")
-    print("                                                                                  ")  
-    print("           Data-driven Investigation through Simulations on Clusters              ")
-    print("  for the Optimization of the physical Variables' Effects in Regimes of Interest  ")
-    print("                                                                                  ")
-    print("                                                                                  ")                                                                 
+    printMessage("                                                                                  ")
+    printMessage("             _____    _                                              _            ")
+    printMessage(r"         _  |  __ \  (_)                                            (_)           ")
+    printMessage("        (_) | |  | |  _   ___    ___    ___   __   __   ___   _ __   _            ")
+    printMessage(r"         _  | |  | | | | / __|  / __|  / _ \  \ \ / /  / _ \ | '__| | |           ")
+    printMessage(r"        (_) | |__| | | | \__ \ | (__  | (_) |  \ V /  |  __/ | |    | |           ")
+    printMessage(r"            |_____/  |_| |___/  \___|  \___/    \_/    \___| |_|    |_|           ")
+    printMessage("                                                                                  ")
+    printMessage("           Data-driven Investigation through Simulations on Clusters              ")
+    printMessage("  for the Optimization of the physical Variables' Effects in Regimes of Interest  ")
+    printMessage("                                                                                  ")
+    printMessage("                                                                                  ")
     
     
 def getConfigurationName(configuration_id):
