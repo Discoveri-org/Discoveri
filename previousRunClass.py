@@ -1,0 +1,94 @@
+##### Purpose     : definition of the class that reads the results of a previous optimization run, to restart from one of its iterations
+
+import os,csv,json
+import numpy as np
+
+class previousRun:
+    def __init__(self,directory="",restart_iteration=None):
+
+        self.directory              = os.path.abspath(directory)
+        name_history_file           = os.path.join(self.directory,"optimization_history.csv")
+        name_optimizer_history_file = os.path.join(self.directory,"optimizer_history.npz")
+
+        if (os.path.isfile(name_history_file)==False):
+            raise FileNotFoundError("restart_from: "+self.directory+" does not contain an optimization run.")
+
+        # quantities of the optimizer, saved only for the iterations that are completely finished
+        self.quantities             = {}
+        if (os.path.isfile(name_optimizer_history_file)==True):
+            with np.load(name_optimizer_history_file) as optimizer_history:
+                self.quantities     = {name:optimizer_history[name] for name in optimizer_history.files}
+        if ("restart_parameters" not in self.quantities):
+            raise ValueError("restart_from: "+self.directory+" does not contain the data to restart. Either its first iteration was not completed, or it was created with an older version of Discoveri.")
+
+        # parameters of the previous run
+        self.parameters             = json.loads(str(self.quantities["restart_parameters"]))
+
+        # choose the iteration
+        last_completed_iteration    = len(self.quantities["restart_random_state_integers"])
+        first_iteration             = self.parameters["restart_iteration"]+1
+        if (restart_iteration is None):
+            restart_iteration       = last_completed_iteration
+        if ( (restart_iteration<1) or (restart_iteration>last_completed_iteration) ):
+            raise ValueError("restart_iteration must be between "+str(first_iteration)+" and "+str(last_completed_iteration)+", the last iteration saved in "+self.directory+".")
+        if (restart_iteration<first_iteration):
+            raise ValueError("the first "+str(first_iteration-1)+" iterations of "+self.directory+" come from "+self.parameters["restart_from"]+": use that folder in restart_from.")
+        self.number_of_iterations   = restart_iteration
+
+        self.readOptimizationHistory(name_history_file)
+
+    def readOptimizationHistory(self,name_history_file):
+        # read the evaluations until the chosen iteration.
+        # The last row can be incomplete if the run was interrupted while writing it
+        with open(name_history_file,"r",newline="") as history_file:
+            rows                    = list(csv.reader(history_file))
+        self.columns                = rows[0]
+        index_iteration             = self.columns.index("iteration")
+        index_sample                = self.columns.index("sample")
+        index_function_value        = self.columns.index("function_value")
+        self.input_parameters_names = self.columns[index_sample+1:index_function_value]
+        self.rows                   = [row for row in rows[1:] if ( (len(row)==len(self.columns)) and (int(row[index_iteration])<=self.number_of_iterations) )]
+
+        # for each iteration, array with a row for each sample, containing its position and its function value
+        self.positions_and_function_values = []
+        for iteration in range(1,self.number_of_iterations+1):
+            rows_of_this_iteration  = sorted([row for row in self.rows if int(row[index_iteration])==iteration],key=lambda row:int(row[index_sample]))
+            self.positions_and_function_values.append(np.array([row[index_sample+1:index_function_value+1] for row in rows_of_this_iteration],dtype=float))
+
+    def checkParameters(self,parameters):
+        # check that the parameters of the new run are compatible with the previous results, print those that change
+        previous_parameters         = self.parameters
+        optimization_method         = parameters["optimization_method"]
+
+        if (parameters["number_of_iterations"]<=self.number_of_iterations):
+            raise ValueError("number_of_iterations includes the iterations of the previous run: it must be larger than "+str(self.number_of_iterations)+", the iteration from which the run restarts.")
+
+        # parameters that cannot change
+        fixed_parameters            = ["optimization_method","input_parameters_names"]
+        if ( (optimization_method=="Grid Search") or (optimization_method=="User-Defined Samples") ):
+            fixed_parameters       += ["search_interval","number_of_samples_per_iteration","hyperparameters"]
+        if (optimization_method in ["Particle Swarm Optimization","Adaptive Particle Swarm Optimization","FST-PSO"]):
+            fixed_parameters       += ["number_of_samples_per_iteration"]
+        for name in fixed_parameters:
+            if (parameters[name]!=previous_parameters[name]):
+                raise ValueError(name+" cannot change at restart with "+previous_parameters["optimization_method"]+".")
+        hyperparameters             = parameters["hyperparameters"]
+        previous_hyperparameters    = previous_parameters["hyperparameters"]
+        for name in ["use_multiple_swarms","subswarm_size"]:
+            if (hyperparameters.get(name)!=previous_hyperparameters.get(name)):
+                raise ValueError(name+" cannot change at restart.")
+
+        # print the parameters that change
+        print("Restart from iteration "+str(self.number_of_iterations)+" of "+self.directory)
+        for name in ["search_interval","number_of_samples_per_iteration","number_of_iterations"]:
+            if (parameters[name]!=previous_parameters[name]):
+                print("  "+name+" changed from "+str(previous_parameters[name])+" to "+str(parameters[name]))
+        hyperparameters_used_only_at_the_start     = ["initial_step_size","subswarms_distribution"]
+        if ( (optimization_method=="Adaptive Particle Swarm Optimization") and (self.number_of_iterations>1) ):
+            hyperparameters_used_only_at_the_start+= ["c1","c2","w"]
+        for name in sorted(set(hyperparameters)|set(previous_hyperparameters)):
+            if (hyperparameters.get(name)!=previous_hyperparameters.get(name)):
+                print("  "+name+" changed from "+str(previous_hyperparameters.get(name,"default"))+" to "+str(hyperparameters.get(name,"default")))
+                if (name in hyperparameters_used_only_at_the_start):
+                    print("  WARNING: "+name+" is used only at the start of an optimization, this change has no effect.")
+        print("")
