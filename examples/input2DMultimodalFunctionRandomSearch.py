@@ -3,13 +3,10 @@
 
 
 import numpy as np
-import os,sys
-
-path_discoveri = "/Users/francescomassimo/Codes/Optimization_on_cluster/Discoveri"
-sys.path.insert(0, path_discoveri)
+import os
 
 # import Discoveri class
-from discoveriMain import createOptimizationRun
+from discoveri import createOptimizationRun
 
 
 ###########################################################################

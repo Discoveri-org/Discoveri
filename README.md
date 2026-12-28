@@ -29,6 +29,8 @@ python3 -m notebook
 ```
 
 The script `postprocessing_scripts/extractAllData.py` also needs the library `seaborn`.
+The input files that import the library from its folder, with `sys.path.insert(0,path_discoveri)` and `from discoveriMain import createOptimizationRun`, can still be used.
+
 If ``Discoveri`` is used to optimize the result of ``Smilei`` simulations, then also the postprocessing library `happi` will be necessary.
 
 ### Automatic tests

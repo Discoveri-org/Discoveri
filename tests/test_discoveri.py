@@ -9,7 +9,7 @@ import pytest
 path_discoveri = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0,path_discoveri)
 
-from discoveriMain import createOptimizationRun
+from discoveri import createOptimizationRun
 
 search_interval        = [[-5.,5.],[10.,20.]]
 input_parameters_names = ["x","y"]
@@ -84,6 +84,12 @@ def test_print_output(tmp_path,capsys):
     output                   = capsys.readouterr().out
     assert "WARNING" in output
     assert "Restart from iteration" not in output
+
+def test_import_without_installation(tmp_path):
+    # input files can also import the library from its folder, with the name of its main file
+    with open(tmp_path/"input.py","w") as file:
+        file.write("import sys\nsys.path.insert(0,"+repr(path_discoveri)+")\nfrom discoveriMain import createOptimizationRun\n")
+    runScript(tmp_path/"input.py",tmp_path)
 
 def prepareSimulationFiles(directory):
     # files of a "simulation" that writes the function value in a file

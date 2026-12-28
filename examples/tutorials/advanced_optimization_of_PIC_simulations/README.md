@@ -32,14 +32,13 @@ Note that the PIC simulation folders created during the optimization will take
 about 0.5 GB of space. The current configuration ensures that each simulation will take a few minutes on one cpu (20 simulations in total) and that only one simulation will be running at a given time, because `maximum_number_of_simulations_in_parallel = 1`. If you interrupt the optimization run and launch it again, ensure to kill the previously launched simulations.
 
 Instructions:
-- Download the optimization library ``:Discoveri``.
+- Download and install the optimization library ``:Discoveri`` (see its [README](../../../README.md)).
 - Download and install the PIC code ``Smilei`` (https://github.com/SmileiPIC/Smilei.git) on the machine you want to use. 
 - Install the ``Smilei`` postprocessing library ``happi`` (installing first the ``pint`` library for unit conversions).
 - Create a directory, e.g. ``optimization_runs`` and copy inside the ``smilei`` executable, the files ``namelist_optimization_LWFA.py``, ``launch_Smilei_simulation.sh``, and ``postprocessing_functions.py`` from this directory.
 - In ``optimization_runs``, modify and adapt ``launch_Smilei_simulation.sh`` with the environment and commands you use to launch a ``Smilei`` simulation. 
 - In ``optimization_runs``, create a folder for the optimization run, called e.g. ``run_0``.
 - In ``run_0``, copy the script ``Optimization_Smilei_simulation.py``.
-- In that file, modify the path of the ``:Discoveri`` folder on your machine.
 - Navigate to ``run_0`` and run the script ``Optimization_Smilei_simulation.py`` (this was tested using `IPython`).
 - Use the ``:Discoveri`` postprocessing scripts to analyse the optimization run results.
 - To understand the physics simulated in selected PIC simulations created during the optimization run, 

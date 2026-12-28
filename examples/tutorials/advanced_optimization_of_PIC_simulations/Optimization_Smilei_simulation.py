@@ -72,11 +72,8 @@ def my_postprocessing_analysis():
 simulation_postprocessing_function        = my_postprocessing_analysis
     
 ############# Define and launch the optimization run
-path_discoveri = "/Users/francescomassimo/Codes/Optimization_on_cluster/Discoveri"
-sys.path.insert(0, path_discoveri)
-
 # import Discoveri class
-from discoveriMain import createOptimizationRun
+from discoveri import createOptimizationRun
 if __name__ == '__main__':
     
     starting_directory = os.getcwd()
