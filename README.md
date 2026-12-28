@@ -1,12 +1,44 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.10139399.svg)](https://doi.org/10.5281/zenodo.10139399)
 
-## ``:Discoveri``: Data-driven Investigation through Simulations on Clusters for the Optimization of the physical Variables' Effects in Regimes of Interest
+# ``:Discoveri``
+**Data-driven Investigation through Simulations on Clusters for the Optimization of the physical Variables' Effects in Regimes of Interest**
 
-### About ``:Discoveri``
+``:Discoveri`` is a Python library to find the maximum of a function `f(X)` with derivative-free methods. The function can be:
+- a **Python function**;
+- the **result of a simulation**: ``:Discoveri`` prepares the simulations, launches them on your computer or on a cluster, waits for their end and reads their results.
 
-``:Discoveri`` is a Python code to optimize/maximize a function with derivative-free methods. This function can be a `numpy` function or the result of a postprocessing function of simulations on a cluster. In both cases the user can define the function to optimize. In the latter case, ``:Discoveri`` prepares and launches automatically the simulations that sample the function to optimize. At the moment, the following optimization methods are implemented: `"Grid Search"`, `"Random Search"`,`"Bayesian Optimization"`, `"Particle Swarm Optimization"` (and its variants called `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`), `"Genetic Algorithm"`, `"CMA-ES"`.
+<p align="center"><img src="doc/images/workflow.png" width="620" alt="The optimizer chooses the positions X, the function is evaluated, and the results are used for the next iteration"></p>
 
-### Installation
+This is a complete optimization, with a function of two parameters:
+```python
+from discoveri import createOptimizationRun
+
+# the maximum is in (3,4)
+def my_function(X):
+    return -(X[0]-3.)**2-(X[1]-4.)**2
+
+optimization_run = createOptimizationRun(
+    optimization_method             = "FST-PSO",
+    test_function                   = my_function,
+    search_interval                 = [[0.,10.],[0.,10.]],
+    number_of_samples_per_iteration = 10,
+    number_of_iterations            = 20)
+optimization_run.execute()
+```
+
+## Contents
+- [Installation](#installation)
+- [Tutorials and examples](#tutorials-and-examples)
+- [Basic concepts](#basic-concepts)
+- [Optimization methods](#optimization-methods): [Grid Search](#grid-search), [Random Search](#random-search), [User-Defined Samples](#user-defined-samples), [Particle Swarm Optimization](#particle-swarm-optimization), [Adaptive Particle Swarm Optimization](#adaptive-particle-swarm-optimization), [FST-PSO](#fst-pso), [Genetic Algorithm](#genetic-algorithm), [CMA-ES](#cma-es), [Bayesian Optimization](#bayesian-optimization)
+- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [output](#output-on-the-screen-and-in-the-files)
+- [Output files](#output-files)
+- [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
+- [Postprocessing scripts](#postprocessing-scripts)
+- [Automatic tests](#automatic-tests)
+- [Contributors](#contributors)
+
+## Installation
 ``:Discoveri`` needs Python 3.10 or a more recent version. To download it, with its examples and tutorials, and install it:
 ```
 git clone https://github.com/Discoveri-org/Discoveri.git
@@ -33,88 +65,228 @@ The input files that import the library from its folder, with `sys.path.insert(0
 
 If ``Discoveri`` is used to optimize the result of ``Smilei`` simulations, then also the postprocessing library `happi` will be necessary.
 
-### Automatic tests
-The tests in the folder `tests` are launched automatically by GitHub at each push and for each pull request, as defined in `.github/workflows/tests.yml`.
-They can also be launched with the command `python3 -m pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, which is installed with `python3 -m pip install -e ".[tests]"`, and do not need ``Smilei``.
+## Tutorials and examples
+If you are new to ``:Discoveri``, start from the **[tutorials](examples/tutorials/README.md)**. They are Jupyter notebooks which introduce the optimization methods step by step, with figures and examples from physics. They also explain how to launch simulations, how to restart an optimization and how to compare the methods.
 
-### Contributors
-Francesco Massimo (LPGP, CNRS, Université Paris Saclay) started the repository, 
-which benefitted from contributions from Paul Kigaya (University of Michigan).
+The folder `examples` contains other input files.
 
-### Basic concepts and terminology used in ``:Discoveri``
+## Basic concepts
+- **Position `X`:** an array with the values of the `number_of_dimensions` parameters to optimize. They can vary continuously between the limits given by `search_interval`.
+- **Function `f(X)`:** it returns a real number. ``:Discoveri`` always searches for its **maximum**: to find a minimum, change the sign of the function.
+- **Sample:** an evaluation of `f(X)` at a position `X`. If simulations are used, each sample is a simulation.
+- **Iteration:** a group of `number_of_samples_per_iteration` samples. When all their results are available, the optimizer chooses the positions of the next iteration.
 
-``Discoveri`` optimizes/maximizes the result of `f(X)`, where `f` is a real-valued function of an array `X` called position, with `number_of_dimensions` dimensions. The elements of `X` can vary continuously in the real numbers space. The whole search space from which `X` is drawn is called `search_interval`.
+Derivative-free (also called black-box) methods are used when the function is unknown or costly to evaluate. If the gradients of the function are known, probably there are more efficient methods to optimize it.
 
-``Discoveri`` uses derivative-free (also called black-box) optimization methods, used to optimize a function `f` that is costly to evaluate and/or unknown. 
-If the gradients of this function are known, probably there are more efficient methods to optimize it.
+## Optimization methods
+**There is no method that is the best for every problem.** The following list is a starting point. In the images, the blue points are the positions evaluated by each method, the red star is the maximum of the function, and the grey background is the function (the brighter, the larger).
 
-Once an optimization run of ``Discoveri`` is launched, at each of the `number_of_iterations` iterations the code will perform `number_of_samples_per_iteration` evaluations of the function specified by the user, where each sample is characterized by a different array `X`. If the function is a `numpy` function `f`, these evaluations will simply compute the value of `f(X)`. If the function is a function `f` that computes the result of postprocessing of a simulation, the code will automatically launch the required simulations, wait for their results and postprocess them. Each simulation will have `num_dimension` varying physical quantities stored in its own array `X`.
+<table>
+<tr><td width="120"><img src="doc/images/grid_search.png" width="120" alt="grid search"></td><td><b><a href="#grid-search">Grid Search</a></b><br><b>Positions:</b> on a regular grid.<br><b>When to try it:</b> one or two parameters, to see the function everywhere.<br><a href="examples/tutorials/01_grid_search_and_random_search.ipynb">Tutorial 1</a></td></tr>
+<tr><td width="120"><img src="doc/images/random_search.png" width="120" alt="random search"></td><td><b><a href="#random-search">Random Search</a></b><br><b>Positions:</b> at random, in the whole search space.<br><b>When to try it:</b> a first idea of the function, and a reference for the other methods.<br><a href="examples/tutorials/01_grid_search_and_random_search.ipynb">Tutorial 1</a></td></tr>
+<tr><td width="120"><img src="doc/images/user_defined_samples.png" width="120" alt="user defined samples"></td><td><b><a href="#user-defined-samples">User-Defined Samples</a></b><br><b>Positions:</b> they are given by the user.<br><b>When to try it:</b> to launch selected simulations, without optimizing.</td></tr>
+<tr><td width="120"><img src="doc/images/particle_swarm_optimization.png" width="120" alt="particle swarm optimization"></td><td><b><a href="#particle-swarm-optimization">Particle Swarm Optimization</a>, <a href="#adaptive-particle-swarm-optimization">Adaptive PSO</a>, <a href="#fst-pso">FST-PSO</a></b><br><b>Positions:</b> particles move towards the best positions found by themselves and by the swarm (arrows).<br><b>When to try it:</b> many evaluations, also in parallel. FST-PSO does not need to choose the hyperparameters of the particles.<br><a href="examples/tutorials/02_particle_swarm_optimization.ipynb">Tutorial 2</a></td></tr>
+<tr><td width="120"><img src="doc/images/genetic_algorithm.png" width="120" alt="genetic algorithm"></td><td><b><a href="#genetic-algorithm">Genetic Algorithm</a></b><br><b>Positions:</b> the best positions are combined to obtain the new ones. In the image, a new position (green) is drawn in the green area around two "parents" (orange).<br><b>When to try it:</b> many evaluations, also in parallel.<br><a href="examples/tutorials/03_genetic_algorithm.ipynb">Tutorial 3</a></td></tr>
+<tr><td width="120"><img src="doc/images/cma_es.png" width="120" alt="cma es"></td><td><b><a href="#cma-es">CMA-ES</a></b><br><b>Positions:</b> drawn from a Gaussian distribution, which adapts to the function (ellipses, from light to dark red).<br><b>When to try it:</b> one main peak, with parameters that must be changed together.<br><a href="examples/tutorials/04_cma_es.ipynb">Tutorial 4</a></td></tr>
+<tr><td width="120"><img src="doc/images/bayesian_optimization.png" width="120" alt="bayesian optimization"></td><td><b><a href="#bayesian-optimization">Bayesian Optimization</a></b><br><b>Positions:</b> with a model of the function, built with all the previous results (grey background of the image).<br><b>When to try it:</b> few parameters, expensive evaluations, only one or a few of them in parallel.<br><a href="examples/tutorials/05_bayesian_optimization.ipynb">Tutorial 5</a></td></tr>
+</table>
 
-### Input file for ``:Discoveri``
+The methods can be divided in groups:
+- **sampling without optimization:** User-Defined Samples;
+- **baselines:** Grid Search and Random Search. The previous results are not used to choose the next positions;
+- **evolutionary computation:** Particle Swarm Optimization and its variants (also called swarm intelligence methods), Genetic Algorithm and CMA-ES. At each iteration a group of positions is evaluated, and the best results are used to choose the next ones. They are often called evolutionary algorithms;
+- **methods with a surrogate model:** Bayesian Optimization.
 
-An input file for ``:Discoveri`` needs to import the library with `from discoveri import createOptimizationRun`, and set the general optimization parameters, e.g. `number_of_iterations`, the `search_interval`, etc. If you use ``:Discoveri`` to optimize the result of simulations, you will need to provide the paths of your executable, the command to launch jobs on your cluster etc., i.e. all the information needed to prepare, launch and postprocess the simulation jobs.
+The hyperparameters of each method are described below. They are given to `createOptimizationRun` like the other parameters. An error is raised if a hyperparameter is not used by the chosen method.
 
-Afterwards, an `optimizationRun` object is initialized. The method `execute()` of this object will perform the optimization. Optionally, at the end of the run you can easily dump all the optimization run data in a `pickle` file.
+### Grid Search
+`optimization_method = "Grid Search"`
 
-If you are new to ``:Discoveri``, start from the tutorials (Jupyter notebooks) in the folder `examples/tutorials`. See the [index of the tutorials](examples/tutorials/README.md).
-See the `examples` folder for other examples of optimizations using ``:Discoveri``.
+The samples are evenly distributed between the limits of `search_interval` in each dimension.
 
-The next two subsections will detail the parameters that can be provided to the initializer of the `optimizationRun`. Many of these parameters, e.g. the hyperparameters of the various optimization methods, have also default values, thus they don't always have to be provided.
+**Hyperparameters:**
+- `samples_per_dimension` (required): list of `number_of_dimensions` integers: number of samples in each dimension. Their product must be equal to `number_of_samples_per_iteration` multiplied by `number_of_iterations`.
 
+### Random Search
+`optimization_method = "Random Search"`
 
-#### General optimization parameters
+The samples are distributed at random in the whole `search_interval`.
 
-- `optimization_method`(string): the derivative-free optimization techniques that will try to maximise `f(X)`.
-At the moment the available options are:
-  - `"Grid Search"`
-  - `"Random Search"`
-  - `"User-Defined Samples"`
-  - `"Bayesian Optimization"`
-  - `"Particle Swarm Optimization"`
-  - `"Adaptive Particle Swarm Optimization"`
-  - `"FST-PSO"`
-  - `"Genetic Algorithm"`
-  - `"CMA-ES"`
-- `number_of_iterations`(integer): the number of iterations of the optimization process. For a `"Grid Search"` it can be omitted, since it is fixed by `samples_per_dimension` and `number_of_samples_per_iteration`.
-- `number_of_samples_per_iteration`(integer): the number of samples chosen/drawn at each iteration, each evaluating `f(X)` at a different sample `X`.
-- `number_of_dimensions` (integer, optional): number of dimensions of the parameter space where the maximum of `f(X)` is searched. By default it is the number of intervals in `search_interval`.
-- `search_interval`(list of `number_of_dimensions` lists of 2 elements): in this list, the inferior and superior boundaries of the parameter space to explore (where the different `X` will always belong). The boundaries for each dimension of the explored parameter space must be provided. 
-- `iterations_between_outputs`(integer, default 1): number of iterations between the dumps of the file `optimizer_history.npz`, which is necessary to restart from a given iteration. The results in `optimization_history.csv` are always written as soon as they are available.
-- `iterations_between_prints`(integer, default 1): number of iterations between the messages printed at screen. In a printed iteration, the function value of each sample is printed as soon as it is available. At the end of the iteration, the best case found since the start of the run is printed. The last iteration is always printed.
-- `print_samples_coordinates`(default `False`): if `True`, also the position `X` of each sample is printed in the printed iterations.
-- `print_output`(default `True`): if `False`, no message is printed at screen, except the warnings and the errors. The files with the results are always written. It is useful when many optimization runs are launched by the same script, e.g. to compute an average.
+**Hyperparameters:**
+- `use_Halton_sequence` (default: `True`): if `True`, the samples are drawn with a scrambled [Halton sequence](https://en.wikipedia.org/wiki/Halton_sequence), which distributes them more uniformly. Otherwise, they are drawn from a uniform distribution.
 
-- `random_seed`(integer, optional): seed of the random number generators. Two optimization runs with the same parameters and the same `random_seed` explore the same positions. By default, each run is different.
+### User-Defined Samples
+`optimization_method = "User-Defined Samples"`
 
-#### Function to optimize
+The function is evaluated at the positions provided by the user, without optimizing it. This is useful to launch selected simulations, or to repeat the same position several times to measure the noise of the results.
 
-- `use_test_function` (optional, by default deduced from the function that is provided): if `True`, the function `f(X)` to optimize, i.e. maximize, will be `test_function`. Otherwise, it will be `simulation_postprocessing_function`.
-In both cases, the users must ensure that the function does not return `nan`,`-inf`,`inf`, and that a real result is always obtained.
-- `test_function`: a real-valued `numpy` function of the position `X`.
-- `simulation_postprocessing_function`: a real-valued function that returns the result of a postprocessing (defined by the users) of a simulation, e.g. the average energy of tracked particles of a Smilei simulation. ``:Discoveri`` will prepare the simulation directories, launch the simulations corresponding to the sampled `X` positions and postprocess the results. The users must ensure that the namelist of the used code can be modified to use the parameters in `X` as inputs. For more details, see the next section and the examples folder. 
+**Hyperparameters:**
+- `positions` (required): list or `numpy` array with one row for each sample, containing the values of its parameters. For example, `positions = [[2.,13.],[2.5,14.],[3.,12.5]]` defines three samples of two parameters.
 
-#### Job preparation and management  in a cluster 
-A step-by-step example that does not need a cluster is in the [tutorial on the simulations](examples/tutorials/07_launch_simulations.ipynb).
+`search_interval` and `number_of_iterations` can be omitted. By default, all the positions are evaluated in one iteration, i.e. all the simulations are launched together. If `number_of_samples_per_iteration` is provided, the positions are evaluated in groups of that size, in the given order; the last group can be smaller.
 
-The users must ensure that these parameters are coherent. e.g. the template job submission script must set the correct name for the simulation log files, etc.
-- `input_parameters_names` (list of `number_of_dimensions` strings): important to modify the namelist to launch simulations. Currently, ``:Discoveri`` assumes that a Python namelist is used by the code, where after a line containing `# Configuration to simulate` a line defining a dictionary `configuration` will be added by ``:Discoveri``, containing the names of the parameters to explore and their values. The namelist of the code must be prepared in order to use this dictionary.
-- `starting_directory`(string):                    
-- `home_directory`(string):
-- `path_executable`(string): the path of the executable.
-- `path_input_namelist`(string): the name of the namelist template to launch simulations. This template will be copied and modified by ``:Discoveri`` in each simulation folder to include the dictionary with the `input_parameters_names` and the elements of `X`.
-- `path_submission_script`(string): path of the submission script for the job manager system where the simulations will be launched. 
-- `path_second_submission_script`(string): path of the second submission script for the job manager system where the simulations will be launched (f needed).
-- `name_input_namelist`(string): name of the file for the input namelist.
-- `command_to_launch_jobs` (string): the command used to launch jobs in the job managing system where the simulations will be launched, e.g. `sbatch submission_scipt.sh` for SLURM. The users must ensure that all the required libraries are charged in the submission script and that this file has all the permissions to be used.
-- `name_log_file_simulations` (string): name of the log file produced by the simulations.
-- `word_marking_end_of_simulation_in_log_file`(string): a word that if present in the `name_log_file_simulations` of a simulation will tell ``:Discoveri`` that the simulation has ended and can be postprocessed.
-- `time_to_wait_for_iteration_results` (float): after launching `number_of_samples_per_iteration` simulations at each iteration, ``:Discoveri`` will wait this time in seconds to check if at least one simulation has ended. The simulations that have ended are postprocessed, evaluating the corresponding `f(X)`. If some simulations are still running, ``:Discoveri`` will wait again the same amount of time and check again. This process continues until all the `number_of_samples_per_iteration` simulations have ended and the next iteration can start after all of them are postprocessed. 
-- `maximum_number_of_simulations_in_parallel` (integer, default value: `None`, i.e. no limit): maximum number of simulations running (or waiting in the queue of the cluster) at the same time. If it is smaller than `number_of_samples_per_iteration`, the other simulations of the iteration are launched one by one, each time a simulation ends. This is useful to leave a part of a cluster free: for example, with a limit of 4 and a submission script that asks for 24 CPUs, at most 96 CPUs are used. The positions explored by the optimizer do not depend on this limit. It has no effect with a test function, which is evaluated for one sample at a time.
+### Particle Swarm Optimization
+`optimization_method = "Particle Swarm Optimization"`
 
+The samples are the particles of a swarm. Each particle has a position and a velocity, and remembers the best position that it has visited. At each iteration, three terms determine its new velocity: its present velocity, the attraction towards its own best position, and the attraction towards the best position found by the swarm.
 
-The best simulation found until now can always be found through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
+**Hyperparameters:**
+- `w` (default: `0.8`): inertia weight: with high values, the velocity of the particle changes more slowly. It must be smaller than 1, otherwise the velocity diverges.
+- `c1` (default: `2.`): cognitive acceleration coefficient: high values attract each particle towards the best position found by itself.
+- `c2` (default: `2.`): social acceleration coefficient: high values attract each particle towards the best position found by the swarm. `c1+c2` must not be larger than 4.
+- `w1`, `w2` (default: `w`): initial and final inertia weight. If they are provided, the inertia weight changes linearly from `w1` to `w2`.
+- `max_speed` (default: `0.4` times the size of `search_interval`): array with the maximum speed in each dimension. It is also the maximum initial speed of the particles.
+- `boundary_conditions` (default: `"relocating"`): what happens to a coordinate of a particle that exits the `search_interval`. With `"relocating"`, it is drawn again at random inside the interval, and the velocity does not change. With `"damping"`, it is moved to the boundary, and the velocity in that dimension is inverted and multiplied by a random number between 0 and 1.
 
-### Output files
+**Multiple swarms.** The particles can be divided in independent swarms:
+- `use_multiple_swarms` (default: `False`): if `True`, the particles are divided in swarms of `subswarm_size` particles.
+- `subswarm_size` (required): number of particles of each swarm. The total number of particles must be a multiple of it.
+- `subswarms_distribution` (default: whole space): initial distribution of each swarm: in the whole space with `"all_the_search_space"`, or in a different part of it with `"search_space_subdomains"`.
+- `subswarm_regrouping` (default: `False`): if `True`, the particles are periodically reassigned at random to a different swarm.
+- `iterations_beween_subswarm_regrouping` (default: `5`): number of iterations between two regroupings.
+
+**Details.** This is the version with an inertia weight, described in Y. Shi and R. C. Eberhart (1998) https://ieeexplore.ieee.org/document/699146 . For each particle `i` and each dimension `k`, the velocity `V` and the position `X` are updated with
+```
+V_i_k(t+1) = w*V_i_k(t)
+           + c1*rand1*[Best_X_i_k-X_i_k(t)]
+           + c2*rand2*[Best_X_swarm_k-X_i_k(t)]
+X_i_k(t+1) = X_i_k(t) + V_i_k(t+1)
+```
+where `rand1` and `rand2` are random numbers between 0 and 1, `Best_X_i` is the best position found by the particle, and `Best_X_swarm` the best one found by the swarm. The initial positions are drawn with a scrambled Halton sequence. The regrouping of the swarms is similar to the one of J. J. Liang and P. N. Suganthan, Proceedings 2005 IEEE Swarm Intelligence Symposium (2005) https://doi.org/10.1109/SIS.2005.1501611 .
+
+### Adaptive Particle Swarm Optimization
+`optimization_method = "Adaptive Particle Swarm Optimization"`
+
+In this variant, `c1`, `c2`, `w` and the maximum speed change automatically during the optimization, depending on how the particles are distributed (evolutionary state of the swarm).
+
+**Hyperparameters:**
+- `w` (default: `0.9`): initial inertia weight.
+- `c1`, `c2` (default: `2.`): initial acceleration coefficients. `c1+c2` must not be larger than 4.
+- `mu_min`, `mu_max` (default: `0.4`, `0.7`): minimum and maximum value of `mu`, i.e. the ratio between the maximum speed and the size of `search_interval` in each dimension. The initial value is `mu_max`.
+- `perturbation_global_best_particle` (default: `True`): if `True`, when the swarm converges, a coordinate of the best position is perturbed at random, and the result is assigned to the worst particle. This allows the swarm to exit from a local maximum more easily.
+- `boundary_conditions` (default: `"relocating"`): as in [Particle Swarm Optimization](#particle-swarm-optimization).
+
+**Details.** The adaptation of `c1`, `c2` and `w` is based on Z.-H. Zhan et al., IEEE Transactions on Systems, Man, and Cybernetics, Part B (Cybernetics) 39, 6 (2009) https://ieeexplore.ieee.org/document/4812104 , without the fuzzy classification of the evolutionary state. The perturbation of the best position is described in the same article. The adaptation of the maximum speed follows X. Li et al., Neurocomputing 447, 64 (2021) https://doi.org/10.1016/j.neucom.2021.03.077 . Multiple swarms are not available.
+
+### FST-PSO
+`optimization_method = "FST-PSO"`
+
+In Fuzzy Self-Tuning PSO, each particle has its own values of `w`, `c1`, `c2` and of the minimum and maximum speed. They change automatically at each iteration, following a set of fuzzy rules. Thus, the user does not have to choose them.
+
+**Hyperparameters:**
+- `boundary_conditions` (default: `"relocating"`): as in [Particle Swarm Optimization](#particle-swarm-optimization). The article cited below uses `"damping"`.
+- `use_multiple_swarms`, `subswarm_size`, `subswarms_distribution`, `subswarm_regrouping`, `iterations_beween_subswarm_regrouping`: as in [Particle Swarm Optimization](#particle-swarm-optimization).
+
+**Details.** The method is described in M. Nobile et al., Swarm and Evolutionary Computation 39, 70 (2018).
+
+### Genetic Algorithm
+`optimization_method = "Genetic Algorithm"`
+
+The best `number_of_samples_per_iteration` positions found since the start of the run are the population. At each iteration, each new sample ("child") is generated from the population in three steps:
+1. two "parents" are chosen: the best positions have a higher probability to be chosen;
+2. the coordinates of the parents are combined (crossover);
+3. some coordinates of the child are displaced at random (mutation).
+
+`number_of_samples_per_iteration` must be at least 3.
+
+**Hyperparameters:**
+- `crossover_extension` (default: `0.5`): each coordinate of the child is drawn in an interval that extends beyond the coordinates of the parents, on each side, by `crossover_extension` times their distance. With `0.`, the children are always between their parents.
+- `probability_of_mutation` (default: `1/number_of_dimensions`): probability of mutation of each coordinate of a child. With the default value, on average one coordinate of each child is mutated.
+- `mutation_distribution_index` (default: `20.`): the larger it is, the smaller are the displacements due to the mutation. With the default value, their rms value is approximately 6% of the size of the search interval.
+
+**Details.** The combination of these operators, for real parameters, is not described in a single article:
+- each parent is the best of two random elements of the population (binary tournament). The selection of the parents and of the new population is the one of K. Deb et al., IEEE Transactions on Evolutionary Computation 6, 182 (2002) https://doi.org/10.1109/4235.996017 , here with only one function to optimize;
+- the blend crossover (BLX-alpha, where alpha is `crossover_extension`) is described in L. J. Eshelman and J. D. Schaffer, Foundations of Genetic Algorithms 2, 187 (1993) https://doi.org/10.1016/B978-0-08-094832-4.50018-0 ;
+- the polynomial mutation is described in K. Deb and D. Deb, International Journal of Artificial Intelligence and Soft Computing 4, 1 (2014) https://doi.org/10.1504/IJAISC.2014.059280 .
+
+### CMA-ES
+`optimization_method = "CMA-ES"`
+
+In the Covariance Matrix Adaptation Evolution Strategy, the samples of each iteration are drawn from a Gaussian distribution. In 2D, the positions with the same probability form an ellipse. After each iteration, the best half of the samples is used to adapt the distribution:
+1. the new mean is the weighted average of these samples, where the best ones have the largest weights;
+2. the covariance matrix, i.e. the shape and the orientation of the ellipse, is stretched along the directions of the successful displacements;
+3. the step size, i.e. the overall size of the distribution, increases if the mean keeps moving in similar directions, and decreases otherwise.
+
+This method is suited to functions where the effects of the parameters are correlated. If the function has many separate local maxima, it can converge to one of them.
+
+**Hyperparameters:**
+- `initial_step_size` (default: `0.3`): standard deviation of the initial Gaussian distribution, normalized by the size of the search interval in each dimension.
+
+**Details.** The method was introduced in N. Hansen and A. Ostermeier, Evolutionary Computation 9, 159 (2001) https://doi.org/10.1162/106365601750190398 . The implementation follows the formulas and the default coefficients of N. Hansen, The CMA Evolution Strategy: A Tutorial (2016) https://arxiv.org/abs/1604.00772 , without the optional negative weights.
+- `number_of_samples_per_iteration` must be at least 4. The value recommended in the second reference is `4+int(3*log(number_of_dimensions))`; larger values make the search more global.
+- The initial mean is random: in each dimension, it is between 20% and 80% of the search interval.
+- The samples outside the search interval are drawn again.
+
+### Bayesian Optimization
+`optimization_method = "Bayesian Optimization"`
+
+All the previous results are used to build a model of the function (surrogate model), which gives a predicted value and its uncertainty at each position. The next sample is the position with the largest expected improvement: near the best values found, or where the uncertainty is large.
+
+**Hyperparameters:**
+- `number_of_initial_random_samples` (default: `number_of_samples_per_iteration`): number of samples of the first iteration, whose positions are random. For example, with `number_of_initial_random_samples = 5`, `number_of_samples_per_iteration = 1` and `number_of_iterations = 30`, the function is evaluated 5+29 = 34 times. With more than one dimension, at least 5 are recommended.
+- `use_Halton_sequence` (default: `True`): if `True`, the initial random samples are drawn with a scrambled Halton sequence. Otherwise, they are drawn from a uniform distribution.
+- `length_scale` (default: `1.`): ideally, it should be of the order of the scale of variation of the function, normalized by the size of `search_interval`. It can be a number, or an array with a value for each dimension. It is the initial value: it is optimized each time that the model is updated.
+- `length_scale_bounds` (default: `(1e-05,1e5)`): limits of `length_scale` during its optimization.
+- `nu` (default: `1.5`): parameter of the Matérn kernel, related to its differentiability.
+- `xi` (default: `0.`): with `0.`, the positions near the best values found are privileged. High values privilege the exploration of the search space.
+- `number_of_tests` (default: `2000*number_of_dimensions`): number of random positions where the expected improvement is computed, before the local search described below.
+
+**Details.**
+- The model is a [Gaussian Process Regression](https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.GaussianProcessRegressor.html) of `scikit-learn`, with a [Matérn kernel](https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html). `length_scale` is optimized by maximizing the log-marginal-likelihood. See [the documentation of the kernels](https://scikit-learn.org/stable/modules/gaussian_process.html#gp-kernels) (Example 1.7.2.1) to understand how a good choice of `length_scale` can improve the predictions.
+- To find the maximum of the expected improvement, a gradient-based local search (L-BFGS-B) starts from the best of the `number_of_tests` random positions. For the maximization of acquisition functions, see J. Wilson et al., Advances in Neural Information Processing Systems 31 (2018) https://arxiv.org/abs/1805.10196 .
+- When `number_of_samples_per_iteration` is larger than 1, the samples of an iteration are chosen one after the other with the Kriging Believer method, described in D. Ginsbourger et al., Computational Intelligence in Expensive Optimization Problems, 131 (2010) https://doi.org/10.1007/978-3-642-10701-6_6 : after choosing a sample, its function value is temporarily assumed equal to the prediction of the model. This avoids choosing samples too close to each other.
+
+## Parameters of the input file
+An input file imports the library with `from discoveri import createOptimizationRun`, creates an optimization run with the parameters described below, and launches it with `optimization_run.execute()`. Many parameters have a default value, thus they do not always have to be provided. At the end, the optimization run can also be saved in a `pickle` file.
+
+### General parameters
+- `optimization_method` (string, required): one of the [optimization methods](#optimization-methods).
+- `search_interval` (list of `[minimum,maximum]`, required): limits of the search space, with one interval for each dimension.
+- `number_of_samples_per_iteration` (integer, required): number of samples of each iteration, i.e. evaluations of `f(X)` at different positions.
+- `number_of_iterations` (integer, required): number of iterations. For Grid Search it can be omitted.
+- `input_parameters_names` (list of strings, default: `[]`): names of the parameters, used in the output files. They are necessary to launch simulations.
+- `number_of_dimensions` (integer, default: length of `search_interval`): number of parameters to optimize.
+- `random_seed` (integer, default: `None`): seed of the random number generators: two runs with the same parameters and the same `random_seed` explore the same positions. By default, each run is different.
+- `starting_directory` (string, default: present folder): folder where the results are written. It is created if it does not exist.
+- `restart_from`, `restart_iteration` (string, integer, default: `None`): see [Restart from a previous optimization run](#restart-from-a-previous-optimization-run).
+
+### Function to optimize
+Provide one of these two functions. The result must always be a real number, different from `nan`, `inf` and `-inf`.
+
+- `test_function`: Python function of the position `X`.
+- `simulation_postprocessing_function`: function without arguments, called inside the folder of each simulation when it ends. It reads the results and returns the value to maximize, e.g. the average energy of the particles.
+- `use_test_function`: optional: `True` to use `test_function`, `False` to use `simulation_postprocessing_function`. By default, it is deduced from the function that is provided.
+
+### Simulations
+These parameters are necessary only to launch simulations. A step-by-step example is in the [tutorial on the simulations](examples/tutorials/07_launch_simulations.ipynb), which does not need a cluster.
+
+For each sample, ``:Discoveri`` creates a folder `Config_id_...`, and copies the files of the simulation there. In the copy of the namelist, after the line that contains `# Configuration to simulate`, it adds a dictionary with the names of the parameters and their values:
+```python
+configuration = { 'x':3.2, 'y':14.5 }
+```
+The namelist must be a Python file that uses this dictionary. If your simulation code does not use a Python input file, the tutorial explains how to do it.
+
+- `path_input_namelist`: path of the namelist, or template, to copy.
+- `name_input_namelist`: name of its copy in the folders of the simulations.
+- `path_submission_script`: path of the script that launches a simulation, or submits it to the job scheduler.
+- `path_second_submission_script`: path of a second script to copy, if needed.
+- `path_executable`: path of the executable to copy, if needed.
+- `command_to_launch_jobs`: command that launches a simulation, from inside its folder, e.g. `sbatch submission_script.sh` with SLURM. The script must load all the required libraries, and have the permission to be executed.
+- `name_log_file_simulations`: name of the log file written by a simulation. It must be the same used in the submission script.
+- `word_marking_end_of_simulation_in_log_file`: text that appears in the log file only when the simulation has ended.
+- `time_to_wait_for_iteration_results` (default: `1.`): time in seconds between two checks of the running simulations. Each simulation that has ended is postprocessed. The next iteration starts when all of them have ended.
+- `maximum_number_of_simulations_in_parallel` (default: `None` (no limit)): maximum number of simulations running, or waiting in the queue, at the same time. The others are launched one by one, each time a simulation ends. For example, with a limit of 4 and a submission script that asks for 24 CPUs, at most 96 CPUs are used. The positions explored do not depend on this limit.
+- `home_directory`: not used, kept for the old input files.
+
+The best simulation found until now is always available through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
+
+### Output on the screen and in the files
+- `print_output` (default: `True`): if `False`, only the warnings and the errors are printed. The files with the results are always written. It is useful when a script launches many optimization runs, e.g. to compute an average.
+- `iterations_between_prints` (default: `1`): number of iterations between two prints. In a printed iteration, each function value is printed as soon as it is available, and the best case at the end. The last iteration is always printed.
+- `print_samples_coordinates` (default: `False`): if `True`, the position of each sample is printed too.
+- `iterations_between_outputs` (default: `1`): number of iterations between two dumps of `optimizer_history.npz`, which is necessary to restart from a given iteration. The results in `optimization_history.csv` are always written as soon as they are available.
+
+## Output files
 
 The results of an optimization run are written in `starting_directory`:
 - `optimization_history.csv`: a row for each evaluation of `f(X)`, added as soon as its result is available. The columns are:
@@ -130,7 +302,7 @@ The results of an optimization run are written in `starting_directory`:
 These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits.
 An optimization run with simulations cannot be started in a folder that already contains an `optimization_history.csv`.
 
-### Restart from a previous optimization run
+## Restart from a previous optimization run
 
 An optimization run can restart from any completed iteration of a previous one, e.g. because it was interrupted, or to change some parameters. The restart is a new optimization run in a new folder: the previous one is not modified. A step-by-step example is in the [tutorial on the restart](examples/tutorials/06_restart.ipynb).
 
@@ -140,13 +312,15 @@ In the input file of the new run, use the same parameters of the previous one, e
 
 For example, the following run uses the first 12 iterations of `run_1`, then continues in `run_2` from iteration 13 to iteration 30, with a smaller search interval and a smaller inertia weight:
 ```python
-optimization_run = createOptimizationRun(starting_directory   = "run_2",
-                                         restart_from         = "run_1",
-                                         restart_iteration    = 12,
-                                         number_of_iterations = 30,
-                                         search_interval      = [[2.,6.],[3.,8.]],
-                                         w                    = 0.4,
-                                         ... ) # the other parameters are the same of run_1
+optimization_run = createOptimizationRun(
+    starting_directory   = "run_2",
+    restart_from         = "run_1",
+    restart_iteration    = 12,
+    number_of_iterations = 30,
+    search_interval      = [[2.,6.],[3.,8.]],
+    w                    = 0.4,
+    ... # the other parameters do not change
+    )
 ```
 If no parameter changes, the results are the same of an optimization run without interruption (for a function `f(X)` that always returns the same value at the same position).
 
@@ -163,117 +337,20 @@ The `optimization_method` and the `input_parameters_names` cannot change. For `"
 
 The new folder contains the results of all the iterations, including the previous ones. If simulations are used, the folders of the previous ones are symbolic links to the original folders, which must not be deleted.
 
-### Available optimization methods and their hyperparameters
-Following are the optimization techniques currently supported by ``:Discoveri``, as well as their hyperparameters.
-An error is raised if a hyperparameter that is not used by the chosen optimization technique is provided.
-
-If you want to sample `f(X)` without optimizing it, use `"User-Defined Samples"` for a list of chosen positions, `"Grid Search"` for a regular grid, or `"Random Search"` for positions distributed in the whole search space.
-
-The optimization techniques can be divided in three groups:
-- **baselines** (`"Grid Search"`, `"Random Search"`): the previous results are not used to choose the next positions;
-- **evolutionary computation**: at each iteration a group of positions is evaluated, and the best results are used to choose the next ones. These methods are often simply called evolutionary algorithms. The main difference between them is what passes from one iteration to the next:
-  - `"Particle Swarm Optimization"`, `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`: a group of particles, which move in the search space and remember the best positions that they have visited. They are also called swarm intelligence methods;
-  - `"Genetic Algorithm"`: the best positions, which are combined to obtain the new ones;
-  - `"CMA-ES"`: only a probability distribution, from which all the new positions are drawn;
-- **methods with a surrogate model** (`"Bayesian Optimization"`): the next positions are chosen with a model of the function, built with all the previous results.
-
-The hyperparameters of each technique are described below.
-
-- `"Grid Search"`: the arrays `X` of the `number_of_samples_per_iteration` samples are evenly distributed in each dimension `idim` between `search_interval[idim][0]` and `search_interval[idim][1]`, with `samples_per_dimension[idim]` samples.
-Optimizer hyperparameters:
-  - `samples_per_dimension` a list of `number_of_dimensions` integers, whose product must be equal to the product of `number_of_samples_per_iteration` and `number_of_iterations`.
-  
-- `"User-Defined Samples"`: `f(X)` is evaluated at the positions provided by the user, without optimizing it. This is useful to launch selected simulations, or to repeat the same position several times to measure the noise of the results.
-`search_interval` and `number_of_iterations` can be omitted. By default, all the positions are evaluated in one iteration, i.e. all the simulations are launched together. If `number_of_samples_per_iteration` is provided, the positions are evaluated in groups of that size, in the given order; the last group can be smaller.
-Hyperparameter:
-  - `positions`: list or `numpy` array with one row for each sample, containing the values of its `number_of_dimensions` parameters. For example, `positions = [[2.,13.],[2.5,14.],[3.,12.5]]` defines three samples of two parameters.
-
-- `"Random Search"`: in this optimization method, the array `X` for each sample of each iteration is generated pseudo-randomly, with a uniform distribution within the `search_interval`. 
-Optimizer hyperparameter:
-  - `use_Halton_sequence` (default value = `True`): if `True`, a scrambled Halton sequence (https://en.wikipedia.org/wiki/Halton_sequence) is used to draw the samples. Otherwise, they are drawn using `numpy.random.uniform` scaled and shifted for each dimension to draw `X` from the `search_interval` of interest.
-  
-- `"Bayesian Optimization"`: based on the implementation of Gaussian Process Regression  provided by the `scikit-learn` library (https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.GaussianProcessRegressor.html#sklearn.gaussian_process.GaussianProcessRegressor), with a Matérn kernel characterized by its `nu` and `length_scale`. An expected improvement acquisition function is used. Each new sample is the position where this function is maximum: first the function is evaluated at `number_of_tests` random positions, then a gradient-based local search (L-BFGS-B) starts from the best of them. For the maximization of acquisition functions, see J. Wilson et al., Advances in Neural Information Processing Systems 31 (2018) https://arxiv.org/abs/1805.10196 .
-When `number_of_samples_per_iteration` is larger than 1, the samples of an iteration are chosen one after the other with the Kriging Believer method, described in D. Ginsbourger et al., Computational Intelligence in Expensive Optimization Problems, 131 (2010) https://doi.org/10.1007/978-3-642-10701-6_6 : after choosing a sample, its function value is temporarily assumed equal to the prediction of the surrogate model. This avoids choosing samples too close to each other.
-
-Optimizer hyperparameters:
-  - `number_of_tests` (default value: `2000*number_of_dimensions`): the number of points evaluated with the surrogate model function to pick the most promising ones through the expected improvement acquisition function. 
-  - `nu` (default value = `1.5`): parameter for the Matérn kernel, related to its differentiability. See its definition in https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html
-  - `length_scale` (default value = `1.0`): ideally it should be of the order of the variation scale/s (normalized by the `search_interval` size) of the function to optimize. The Gaussian Process Regressor will try to optimize it/them by maximizing the log-marginal-likelihood every time new data is fitted to the model, i.e. at each iteration. See its definition in https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html
-  See also https://scikit-learn.org/stable/modules/gaussian_process.html#gp-kernels (Example 1.7.2.1) to understand how a good choice of `length_scale` can improve the surrogate model function predictions.
-  - `length_scale_bounds` (default value = `(1e-05, 100000.0)`): bounds of `length_scale` during their optimization. See its definition in https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html
-  - `xi` (default value = `0.`): parameter used in the acquisition function (expected improvement) 
-  to tune the balance between exploitation of good points already found and exploration of the possible `X` positions. When equal to 0, exploitation is privileged. High values instead privilege exploration.
-  - `number_of_initial_random_samples` (default value: `number_of_samples_per_iteration`): number of samples of the first iteration, whose positions are random. The next iterations have `number_of_samples_per_iteration` samples, whose positions are chosen with the surrogate model. For example, with `number_of_initial_random_samples = 5`, `number_of_samples_per_iteration = 1` and `number_of_iterations = 30`, the function is evaluated 5+29 = 34 times. With more than one dimension, at least 5 initial random samples are recommended.
-  - `use_Halton_sequence` (default value = `True`): if `True`, the positions of the initial random samples are drawn with a scrambled Halton sequence, to distribute them more uniformly in the search space. Otherwise, they are drawn from a uniform distribution.
-
-- `"Particle Swarm Optimization"`: the most common version of Particle Swarm Optimization (PSO), where an inertia term is added to the velocity update, as described in Y. Shi, R.C. Eberhart, 1998 https://ieeexplore.ieee.org/document/699146 . The `num_sample` samples represent the particles of the swarm, with position `X` and a velocity. At each iteration `t` the velocity of the particles are updated adding a cognitive velocity component (proportional to a constant coefficient `c1`), a social velocity component (proportional to a constant coefficient `c2`, `c1+c1<4`) and the velocity at the last iteration multiplied by the constant inertia weight `w` (which must be `<1` to avoid velocity divergence). At each iteration, for each dimension `k`, the velocity component `V_k` and the position component `X_k` of each particle `i` at iteration `t+1` will be updated at each iteration using 
-`V_k(t+1)=w*V_k(t)+c1*rand1*[Best_X_i_k-X_k(t)]+c2*rand2*[Best_X_swarm_k-X_k(t)]` 
-and 
-`X_k(t+1)=X_k(t)+V_k(t+1)`,
-where `rand1` and `rand2` are two random numbers from between `0` and `1`, and `Best_X_i_k` and `Best_X_swarm` are the best positions `X` found so far respectively by the particle `i` and by the entire swarm.
-The optimum positions `Best_X_i` are updated if better positions are found the particles `i`. Coherently, if one of these positions is better than the best one found by the swarm so far,  `Best_X_swarm` is updated. The particles initial positions are initialized with a scrambled Halton sequence. Particles crossing a `search_interval` boundary in a dimension will have their coordinate in that dimension reinitialized, drawn from a uniform distribution in the `search_domain` span in that dimension, their velocity will remain unchanged.
-Optimizer hyperparameters:
-  - `c1` (cognitive acceleration coefficient, default value = `2.`): high values of `c1` promote the exploitation of positions near the best position found by the individual particle, updated at each iteration if a better position is found. If provided by the users, they must ensure that `c1+c1<4`.
-  - `c2` (social acceleration coefficient, default value = `2.`): high values of `c2` promote the exploitation of positions near the best position found by the entire swarm, updated at each iteration if a better position is found. If provided by the users, they must ensure that `c1+c1<4`.
-  - `w` (inertia weight, default value = `0.8`): high values of this coefficient reduce the variations of the velocity of the particle. If provided by the users, they must ensure that it is `<1` to avoid velocity divergence.
-  - `w1`, `w2` (initial and final inertia weight, default value equal to `w`): if these values are specified, the inertia
-  weight will linearly decrease from `w1` to `w2`, otherwise it will remain constant.
-  - `max_speed` (maximum speed, default value: an array with elements equal to the respective size of `search_interval` in each dimension multiplied by `0.4`). This array is also the maximum absolute value for the initial velocities of the particles in each dimension (which are drawn randomly).
-  - `boundary_conditions` (default: `"relocating"`): if `"relocating"` and a particle exits the `search_interval` in one of its position coordinates, that coordinate is reassigned randomly within the `search_interval` boundaries, the velocity of the particle remains unchanged. If `"damping"` and a particle exits the `search_interval` in one of its position coordinates, that coordinate is reassigned at the crossed boundary, the velocity in that dimension is inverted and multiplied by a random number within the interval [0,1).
-  - `use_multiple_swarms` (default = False)`: if `True`, the swarm is divides in `int(number_of_samples_per_iteration/subswarm_size)` independent swarms
-  - `subswarm_size`: the size of the swarm if `use_multiple_swarms=True`. This number must divide evenly the `number_of_samples_per_iteration`.
-  - `subswarms_distribution` (default: `"all_the_search_space"`): if `"all_the_search_space"`, the subswarms will be distributed through the whole search space; if `"search_space_subdomains"`, each subswarm will be initially assigned to a different part of the search space.
-  - `subswarm_regrouping` (default: `False`): if `True`, every `iterations_beween_subswarm_regrouping` iterations the particles are reassigned randomly to a different subswarm, similarly to J.J. Liang, P.N. Suganthan, Proceedings 2005 IEEE Swarm Intelligence Symposium, 2005. SIS 2005 (https://doi.org/10.1109/SIS.2005.1501611).
-  - `iterations_beween_subswarm_regrouping` (default: 5): number of iterations between subswarm regrouping (if activated).
-  
-- `"Adaptive Particle Swarm Optimization"` (Adaptive PSO): based on from Z.-H. Zhan et al., IEEE Transactions on Systems, Man, and Cybernetics, Part B (Cybernetics) 39, 6 (2009) https://ieeexplore.ieee.org/document/4812104 .
-Based on the evolutionary state of the swarm, the coefficients `c1`, `c2` and the inertia weight `w` are updated as described in that article. Compared to the description in the original reference, no fuzzy classification is used. 
-Optimizer hyperparameters:
-  - `c1` (cognitive acceleration coefficient, default value = `2.0`): same as in the `"Particle Swarm Optimization"`, but the value provided by the user is just the initial value of the coefficient.
-  - `c2` (social acceleration coefficient, default value = `2.0`): same as in the `"Particle Swarm Optimization"`, but the value provided by the user is just the initial value of the coefficient.
-  - `w` (inertia weight, default value = `0.9`): same as in the `"Particle Swarm Optimization"`, but the value provided by the user is just the initial value of the inertia weight.
-  - `boundary_conditions`: same as in the `"Particle Swarm Optimization"`.
-  - `perturbation_global_best_particle` (default value = `True`): when `True` and the evolutionary state of the swarm is `Convergence`, the position of the best particle (the one with highest `f(X)`) is mutated adding a random perturbation drawn from a Gaussian distribution on one random coordinate (see original reference) and this new position is assigned to the worst particle of the swarm (the one with lowest `f(X)`). This feature allows the swarm to jump out of a local maximum more easily.
-  - `max_speed`: this hyperparameter is not available in this version of PSO, since the maximum speed for the particles is adaptively changed following X. Li et al., Neurocomputing 447 (2021) 64–79, https://doi.org/10.1016/j.neucom.2021.03.077 . The ratio between the maximum speed in a given dimension and the `search_interval` size in that dimension is the value `mu`, which will be chosen within the interval [`mu_min`,`mu_max`]. The initial `mu` for the initial speed of the particles is `mu_max`.
-  - `mu_min` (default value = `0.4`).
-  - `mu_max` (default value = `0.7`), must be larger than `mu_min`.
-- `"FST-PSO"` (Fuzzy Self-Tuning PSO): at each iteration, the hyperparameters of each particle (`c1`,`c2`,`w`,`L`,`U`), where `L` and `U` are the minimum and maximum absolute values for the normalized velocity, are adapted following the set of fuzzy rules described in M. Nobile et al., Swarm and Evolutionary Computation 39 (2018) 70–85. This way the user only has to set the `boundary_conditions` of the optimizer.
-  - `boundary_conditions`: same as in the `"Particle Swarm Optimization"`. In the article cited above, `"damping"` is used.
-  - `use_multiple_swarms`: same as in the `"Particle Swarm Optimization"`.
-  - `subswarm_size`: same as in the `"Particle Swarm Optimization"`.
-  - `subswarms_distribution`: same as in the `"Particle Swarm Optimization"`
-  - `subswarm_regrouping` (default: `False`): same as in the `"Particle Swarm Optimization"`. 
-  - `iterations_beween_subswarm_regrouping` (default: 5): same as in the `"Particle Swarm Optimization"`.
-  - `subswarm_regrouping` (default: `False`): same as in the `"Particle Swarm Optimization"`. 
-  - `iterations_beween_subswarm_regrouping` (default: 5): same as in the `"Particle Swarm Optimization"`.
-  
-- `"Genetic Algorithm"`: genetic algorithm for real parameters. It keeps a population made of the best `number_of_samples_per_iteration` positions found since the start of the run. At each iteration, each new sample ("child") is generated from this population in three steps:
-  1. two parents are chosen with binary tournaments, i.e. each parent is the best of two random elements of the population. The selection of the parents and of the new population is the one described in K. Deb et al., IEEE Transactions on Evolutionary Computation 6, 182 (2002) https://doi.org/10.1109/4235.996017, here with only one function to optimize;
-  2. each coordinate of the child is drawn in an interval around the coordinates of the parents (blend crossover BLX-alpha), described in L. J. Eshelman and J. D. Schaffer, Foundations of Genetic Algorithms 2, 187 (1993) https://doi.org/10.1016/B978-0-08-094832-4.50018-0;
-  3. some coordinates of the child are displaced (polynomial mutation), as described in K. Deb and D. Deb, International Journal of Artificial Intelligence and Soft Computing 4, 1 (2014) https://doi.org/10.1504/IJAISC.2014.059280.
-
-  The combination of these operators is not described in a single article. `number_of_samples_per_iteration` must be at least 3. The hyperparameters are:
-  - `crossover_extension` (default `0.5`): the parameter alpha of the blend crossover. The interval where a coordinate of the child is drawn extends beyond the coordinates of the parents, on each side, by `crossover_extension` times their distance. With `0.`, the children are always between their parents.
-  - `probability_of_mutation` (default `1/number_of_dimensions`): probability of mutation of each coordinate of a child. With the default value, on average one coordinate of each child is mutated.
-  - `mutation_distribution_index` (default `20.`): the larger it is, the smaller are the displacements due to the mutation. With the default value, their rms value is approximately 6% of the size of the search interval.
-
-- `"CMA-ES"` (Covariance Matrix Adaptation Evolution Strategy): introduced in N. Hansen and A. Ostermeier, Evolutionary Computation 9, 159 (2001) https://doi.org/10.1162/106365601750190398 . The implementation follows the formulas and the default coefficients of N. Hansen, The CMA Evolution Strategy: A Tutorial (2016) https://arxiv.org/abs/1604.00772 , without the optional negative weights.
-At each iteration, the samples are drawn from a Gaussian distribution. In 2D, the positions with the same probability form an ellipse. After each iteration, the distribution is adapted using the best half of the samples:
-  1. the new mean is the weighted average of these samples, where the best ones have the largest weights;
-  2. the covariance matrix, i.e. the shape and the orientation of the ellipse, is stretched along the directions of the successful displacements;
-  3. the step size, i.e. the overall size of the distribution, increases if the mean keeps moving in similar directions, and decreases otherwise.
-
-  This method is suited to functions where the effects of the parameters are correlated. If the function has many separate local maxima, it can converge to one of them. The initial mean is random, and in each dimension it is between 20% and 80% of the search interval. The samples outside the search interval are drawn again. `number_of_samples_per_iteration` must be at least 4; the value recommended in the second reference is `4+int(3*log(number_of_dimensions))`, larger values make the search more global. The hyperparameter is:
-  - `initial_step_size` (default `0.3`): standard deviation of the initial Gaussian distribution, normalized by the size of the search interval in each dimension.
-
-#### Postprocessing:
+## Postprocessing scripts
 In the folder `postprocessing_scripts` several scripts are available to have an insight on the optimization run(s) made with ``:Discoveri``:
-- `readAndPlotOptimizationHistory`: Probably the first script that should be used to have an overview of an optimization run. This script must be used inside the folder of the optimization run to analyse. The script tells the best position `X` found by the run, the corresponding value of the function `f(X)` and the corresponding id of the function evaluation. This is particularly useful if you want to postprocess in detail the outputs in the simulation folder with this id.
-The script also plots the evolution of the best function value found during the optimization run, by all the optimizer, by each sample, as function the time needed to perform the iterations, or of the number of iterations, all in different figures. In case the `number_of_dimensions` is equal to 1 or 2, additional visualizations will be plotted.
-- `extractAllData`: to be used in a folder containing the folders of one or more optimization runs. The script extract all the datas (positions `X` and function values `f(X)`) explored during the optimization, stores them in a unique `pandas.DataFrame`, saves it in the file `data_optimizations.csv` and plots the `seaborn.pairplot` of these data. Having all the data in a single `DataFrame` is particularly useful if one wants to use machine learning techniques to create a surrogate model of `f(X)`.
+- `readAndPlotOptimizationHistory.py`: Probably the first script that should be used to have an overview of an optimization run. This script must be used inside the folder of the optimization run to analyse. The script tells the best position `X` found by the run, the corresponding value of the function `f(X)` and the corresponding id of the function evaluation. This is particularly useful if you want to postprocess in detail the outputs in the simulation folder with this id.
+  The script also plots the evolution of the best function value found during the optimization run, by all the optimizer, by each sample, as function the time needed to perform the iterations, or of the number of iterations, all in different figures. In case the `number_of_dimensions` is equal to 1 or 2, additional visualizations will be plotted.
+- `extractAllData.py`: to be used in a folder containing the folders of one or more optimization runs. The script extracts all the data (positions `X` and function values `f(X)`) explored during the optimization, stores them in a unique `pandas.DataFrame`, saves it in the file `data_optimizations.csv` and plots the `seaborn.pairplot` of these data. Having all the data in a single `DataFrame` is particularly useful if one wants to use machine learning techniques to create a surrogate model of `f(X)`.
 - `compareOptimizationHistories.py`: to be used in a folder containing the folders of two or more optimization runs. The script will plot the convergence plot of the optimization runs in the folder where it was called. The average best function value and the standard deviation of the best function values found by the runs will be plotted. This is useful to compare different sets of runs, e.g. performed with a different optimizer, because multiple runs are necessary to study the statistical behavior of the different optimizers for a given problem.
 - `readAndPlotAdaptiveParticleSwarmOptimizationHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"Adaptive Particle Swarm Optimization"`. The script plots the evolution of the hyperparameters (inertia weight, evolutionary factor, acceleration coefficients) that are computed and tuned automatically by this optimizer at each iteration.
-- `readAndPlotFSTPSOHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"FST-PSO"`. The script plots the evolution of the hyperparameters (inertia weight, acceleration coefficients, minimum and maximum absolute value for velocity) as well as the parameters delta and Phi that are computed aby this optimizer at each iteration.
+- `readAndPlotFSTPSOHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"FST-PSO"`. The script plots the evolution of the hyperparameters (inertia weight, acceleration coefficients, minimum and maximum absolute value for velocity) as well as the parameters delta and Phi that are computed by this optimizer at each iteration.
 - `convertOldOutputFiles.py`: to be used inside the folder of an optimization run performed with an old version of ``:Discoveri``, which used `.npy` output files. The script writes the same data in `optimization_history.csv` and `optimizer_history.npz`, to use the other scripts.
-  
-  
+
+## Automatic tests
+The tests in the folder `tests` are launched automatically by GitHub at each push and for each pull request, as defined in `.github/workflows/tests.yml`.
+They can also be launched with the command `python3 -m pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, which is installed with `python3 -m pip install -e ".[tests]"`, and do not need ``Smilei``.
+
+## Contributors
+Francesco Massimo (LPGP, CNRS, Université Paris Saclay) started the repository,
+which benefitted from contributions from Paul Kigaya (University of Michigan).
