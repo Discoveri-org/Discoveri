@@ -35,6 +35,7 @@ optimization_run.execute()
 - [Output files](#output-files)
 - [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
 - [Postprocessing scripts](#postprocessing-scripts)
+- [Developer guide](#developer-guide)
 - [Automatic tests](#automatic-tests)
 - [Contributors](#contributors)
 
@@ -346,6 +347,9 @@ In the folder `postprocessing_scripts` several scripts are available to have an 
 - `readAndPlotAdaptiveParticleSwarmOptimizationHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"Adaptive Particle Swarm Optimization"`. The script plots the evolution of the hyperparameters (inertia weight, evolutionary factor, acceleration coefficients) that are computed and tuned automatically by this optimizer at each iteration.
 - `readAndPlotFSTPSOHistoryHyperparameters.py`: to be used inside the folder of an optimization run performed with `"FST-PSO"`. The script plots the evolution of the hyperparameters (inertia weight, acceleration coefficients, minimum and maximum absolute value for velocity) as well as the parameters delta and Phi that are computed by this optimizer at each iteration.
 - `convertOldOutputFiles.py`: to be used inside the folder of an optimization run performed with an old version of ``:Discoveri``, which used `.npy` output files. The script writes the same data in `optimization_history.csv` and `optimizer_history.npz`, to use the other scripts.
+
+## Developer guide
+The [developer guide](doc/developer_guide.md) explains the main classes of the code, and how to add a new optimizer.
 
 ## Automatic tests
 The tests in the folder `tests` are launched automatically by GitHub at each push and for each pull request, as defined in `.github/workflows/tests.yml`.

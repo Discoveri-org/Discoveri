@@ -58,7 +58,7 @@ class outputManager:
         for row in previous_run.rows:
             position                = np.array(row[3:-3],dtype=float)
             function_value          = float(row[-3])
-            if ( optimizer.isInsideSearchInterval(position.reshape(1,-1))[0] and (function_value>self.best_function_value) ):
+            if ( optimizer.search_space_manager.isInside(position.reshape(1,-1))[0] and (function_value>self.best_function_value) ):
                 self.updateBestCase(int(row[0]),int(row[1])-1,position,function_value)
 
     def copyResultsOfPreviousRun(self):

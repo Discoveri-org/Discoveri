@@ -1,0 +1,89 @@
+# Developer guide
+This guide explains how the code is organised, and how to add an optimization method. To use the library, see the [main README](../README.md).
+
+## The main classes
+<p align="center"><img src="images/main_classes.png" width="560" alt="The optimization run contains the search space manager, the optimizer, the job manager and the output manager"></p>
+
+The function `createOptimizationRun` creates an object of the class `optimizationRun`, which contains the other objects:
+
+- **`optimization_run`** (class `optimizationRun`, file `discoveriMain.py`): checks the parameters given by the user, creates the other objects and executes the iterations.
+- **`search_space_manager`** (class `searchSpaceManager`, file `searchSpaceManagerClass.py`): knows the names and the limits of the parameters to optimize. It draws random positions, checks if a position is inside the limits, and converts positions to normalized values and back.
+- **`optimizer`** (a class derived from `Optimizer`, file `optimizerClasses.py`): chooses the positions to explore, using the previous results. There is a class for each method, or family of methods.
+- **`job_manager`** (class `jobManager`, file `jobManagerClass.py`): evaluates the function at these positions. It calls the Python function, or prepares the simulations, launches them, waits for their end and postprocesses them.
+- **`output_manager`** (class `outputManager`, file `outputManagerClass.py`): prints on the screen, writes the files with the results and remembers the best case.
+- **`previous_run`** (class `previousRun`, file `previousRunClass.py`): only for a restart. It reads the results of the previous run and checks which parameters changed.
+
+The file `generalUtilities.py` contains functions used by more than one class.
+
+## What happens in an optimization run
+When `optimization_run` is created, the optimizer already chooses the positions of the first iteration. Then, `optimization_run.execute()` repeats these steps for each iteration:
+
+1. **Choose the positions:** `optimizer.updateSamplesForExploration()`. This step is skipped at the first iteration.
+2. **Evaluate the function:** `job_manager.performFunctionEvaluations(...)`. As soon as a result is available, it is given to the optimizer and written by `output_manager` in `optimization_history.csv`.
+3. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
+4. **Save the state:** `output_manager` writes `optimizer_history.npz`, which is necessary to restart. It also contains the state of the random number generators.
+
+## The optimizers
+All the optimizers are derived from the class `Optimizer`:
+
+- `RandomSearch`
+- `GridSearch`
+- `UserDefinedSamples`
+- `ParticleSwarmOptimization`: also Adaptive PSO and FST-PSO
+- `GeneticAlgorithm`
+- `CMAES`
+- `BayesianOptimization`
+
+**Main attributes of an optimizer**
+- `samples`: list with the samples of the present iteration. Each sample has a `position`, and the best position that it has found: `optimum_position` and `optimum_function_value`.
+- `history_samples_positions_and_function_values`: array with all the results. Its dimensions are the iteration, the sample, and the coordinates followed by the function value.
+- `optimum_position`, `optimum_function_value`: best result until now.
+- `iteration_number`: present iteration, starting from 0.
+
+**Functions that a new optimizer must define**
+- `__init__`: reads the hyperparameters and creates the samples of the first iteration.
+- `updateSamplesForExploration`: chooses the positions of the next iteration.
+
+**Functions that a new optimizer can define, if needed**
+- `operationsAfterUpdateOfOptimumFunctionValueAndPosition`: uses the results at the end of each iteration.
+- `getHistoryOfQuantities`: gives the arrays to save in `optimizer_history.npz`, e.g. the hyperparameters that change at each iteration.
+- `restoreStateFromPreviousRun`: after a restart, restores the quantities that the class `Optimizer` does not know, e.g. the velocity of the particles.
+- `lastAdaptationOfHyperparameters`: last operations at the end of the run.
+
+## How to add a new optimizer
+As an example, this simple optimizer draws the new positions from a Gaussian distribution around the best position:
+
+```python
+class GaussianSearch(Optimizer):
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
+
+        # hyperparameters
+        self.checkHyperparameters(["normalized_width"])
+        self.normalized_width = kwargs.get("normalized_width",0.1)
+
+        # positions of the first iteration
+        for position in self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration):
+            self.samples.append(RandomSearchSample(position))
+
+    def updateSamplesForExploration(self):
+        self.iteration_number = self.iteration_number+1
+        width                 = self.normalized_width*self.search_space_manager.search_interval_size
+        for sample in self.samples:
+            new_position       = np.random.normal(self.optimum_position,width)
+            sample.position[:] = self.search_space_manager.moveInside(new_position)
+```
+
+1. Add the class in `optimizerClasses.py`.
+2. In `discoveriMain.py`, add the name of the method where the optimizer is created, and in the error message for an unknown method.
+3. If some of its parameters cannot change at restart, add them to `checkParameters` in `previousRunClass.py`.
+4. In `tests/test_discoveri.py`, add the method to the list `optimization_methods`: many tests are repeated for each method of this list, including the restart.
+5. Describe the method and its hyperparameters in the [main README](../README.md#optimization-methods), with the references to the articles where it is described.
+6. Add a script in `examples/example_scripts`, and present the method in the [tutorials](../examples/tutorials/README.md).
+
+## Rules to follow
+- Use only the random numbers of `random` and `numpy.random`: they are controlled by `random_seed`, and their state is saved for the restart.
+- To change the position of a sample, write `sample.position[:] = new_position`. With `sample.position = new_position`, the sample could share its array with another variable, and change with it.
+- Print with `printMessage`, so that `print_output = False` works. Warnings use `print`, because they must always appear.
+- Use long and explicit names, and short comments that explain the reason of an operation.
+- Before proposing a change, launch the [automatic tests](../README.md#automatic-tests) with `python3 -m pytest tests`.
