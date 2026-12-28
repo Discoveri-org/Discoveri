@@ -29,7 +29,7 @@ All the optimizers are derived from the class `Optimizer`:
 - `RandomSearch`
 - `GridSearch`
 - `UserDefinedSamples`
-- `ParticleSwarmOptimization`: also Adaptive PSO and FST-PSO
+- `ParticleSwarmOptimization`, from which `AdaptiveParticleSwarmOptimization` and `FSTPSO` are derived
 - `GeneticAlgorithm`
 - `CMAES`
 - `BayesianOptimization`
@@ -49,6 +49,15 @@ All the optimizers are derived from the class `Optimizer`:
 - `getHistoryOfQuantities`: gives the arrays to save in `optimizer_history.npz`, e.g. the hyperparameters that change at each iteration.
 - `restoreStateFromPreviousRun`: after a restart, restores the quantities that the class `Optimizer` does not know, e.g. the velocity of the particles.
 - `lastAdaptationOfHyperparameters`: last operations at the end of the run.
+
+**Variants of Particle Swarm Optimization**
+
+The class `ParticleSwarmOptimization` contains everything that the variants have in common: velocity and position update, boundary conditions, multiple swarms and restart. A derived class defines only what is different:
+- `available_hyperparameters`: names of its hyperparameters.
+- `initializeHyperparameters`: reads the hyperparameters and gives their initial values.
+- `adaptHyperparameters`: changes the hyperparameters after each iteration.
+- `getHyperparametersOfParticle`: only if they are different for each particle, as in FST-PSO.
+- `getHistoryOfQuantities` and `restoreStateFromPreviousRun`: save and restore its hyperparameters. They must first call the function of `ParticleSwarmOptimization`, with `super()`.
 
 ## How to add a new optimizer
 As an example, this simple optimizer draws the new positions from a Gaussian distribution around the best position:

@@ -206,7 +206,7 @@ class optimizationRun:
         elif (self.optimization_method == "Adaptive Particle Swarm Optimization"):
             # initialize a swarm of particles, version of the Particle Swarm Optimization
             # where the hyperparameters of the swarm are automatically tuned during the optimization
-            self.optimizer             = ParticleSwarmOptimization(name=optimization_method,                                  \
+            self.optimizer             = AdaptiveParticleSwarmOptimization(name=optimization_method,                                  \
                                                               number_of_samples_per_iteration=number_of_samples_per_iteration, \
                                                               search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
@@ -214,7 +214,7 @@ class optimizationRun:
         elif (self.optimization_method == "FST-PSO"):
             # initialize a swarm of particles, version of the Particle Swarm Optimization
             # where the hyperparameters of each particle are automatically tuned during the optimization
-            self.optimizer             = ParticleSwarmOptimization(name=optimization_method,                                  \
+            self.optimizer             = FSTPSO               (name=optimization_method,                                  \
                                                               number_of_samples_per_iteration=number_of_samples_per_iteration, \
                                                               search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
