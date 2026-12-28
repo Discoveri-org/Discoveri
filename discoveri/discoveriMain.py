@@ -27,6 +27,7 @@ import time,json
 from .searchSpaceManagerClass import *
 from .optimizerClasses import *
 from .jobManagerClass import *
+from .evaluationManagerClass import *
 from .outputManagerClass import *
 from .previousRunClass import *
 from .generalUtilities import *
@@ -147,13 +148,10 @@ class optimizationRun:
 
         self.optimization_method         = optimization_method
 
-        # Initialize classes
-        self.optimizer     = None
-        self.job_manager   = None
-
-
-        # Initialize job manager object
-        self.job_manager = jobManager( starting_directory = self.starting_directory, home_directory = home_directory, \
+        # Initialize job manager object, only if the function to optimize is the result of simulations
+        self.job_manager = None
+        if (use_test_function==False):
+            self.job_manager = jobManager( starting_directory = self.starting_directory, home_directory = home_directory, \
                                   command_to_launch_jobs = command_to_launch_jobs, \
                                   name_log_file_simulations = name_log_file_simulations, \
                                   word_marking_end_of_simulation_in_log_file = word_marking_end_of_simulation_in_log_file, \
@@ -161,14 +159,15 @@ class optimizationRun:
                                   path_input_namelist = path_input_namelist, \
                                   name_input_namelist = name_input_namelist, \
                                   path_submission_script = path_submission_script, \
-                                  path_second_submission_script = path_second_submission_script,\
-                                  time_to_wait_for_iteration_results = time_to_wait_for_iteration_results,\
-                                  maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel,\
-                                  input_parameters_names=input_parameters_names,\
-                                  use_test_function=use_test_function,\
-                                  test_function=test_function,\
-                                  simulation_postprocessing_function=simulation_postprocessing_function,\
-                                  iterations_between_outputs=iterations_between_outputs )
+                                  path_second_submission_script = path_second_submission_script, \
+                                  input_parameters_names = input_parameters_names )
+
+        # Initialize evaluation manager object
+        self.evaluation_manager = evaluationManager( test_function = test_function, \
+                                  simulation_postprocessing_function = simulation_postprocessing_function, \
+                                  job_manager = self.job_manager, \
+                                  time_to_wait_for_iteration_results = time_to_wait_for_iteration_results, \
+                                  maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel )
 
         if (self.optimization_method   == "Random Search"):
             # initialize a Random Search
@@ -291,13 +290,18 @@ class optimizationRun:
                 # generate new samples position to explore, store position history
                 self.optimizer.updateSamplesForExploration()
 
-            # Launch the simulations (one for each sample) and postprocess each of them when it finishes,
-            # or evaluate the test function for each sample.
-            # When all the results of the iteration are available, update the global optimum
-            self.job_manager.performFunctionEvaluations(self.optimizer,self.output_manager,self.config_id,iteration)
+            # evaluate the function at the position of each sample.
+            # Each result is given to the optimizer and written in the output as soon as it is available
+            evaluations                  = self.optimizer.getEvaluationsToPerform(iteration,self.config_id)
+            for evaluation in self.evaluation_manager.performEvaluations(evaluations):
+                self.optimizer.receiveEvaluation(evaluation)
+                self.output_manager.recordEvaluation(evaluation)
+
+            # when all the results of the iteration are available, update the global optimum
+            self.optimizer.updateOptimumFunctionValueAndPosition()
 
             # configuration number of the first sample of the next iteration
-            self.config_id               = self.config_id+self.optimizer.number_of_samples_per_iteration
+            self.config_id               = self.config_id+len(evaluations)
 
             integers,floats              = getStateOfRandomGenerators()
             self.random_state_integers.append(integers)

@@ -11,6 +11,7 @@ import math
 
 # this import is needed for Adaptive Particle Swarm Optimization
 from .generalUtilities import *
+from .evaluationManagerClass import functionEvaluation
 
 # this import is needed for the FST Particle Swarm Optimization
 from .FuzzyLogicUtilitiesForFSTPSO import *
@@ -157,15 +158,19 @@ class Optimizer:
         self.samples[iparticle].optimum_function_value  = function_value
         self.samples[iparticle].optimum_position[:]     = new_optimum_position[:]
         
-    def updateHistoryAndCheckIfFunctionValueIsBetter(self,iteration,isample,function_value):
+    def getEvaluationsToPerform(self,iteration,first_configuration_id):
+        # list with the evaluations of the function at the positions of the samples
+        return [functionEvaluation(first_configuration_id+isample,iteration,isample,self.samples[isample].position) for isample in range(0,self.number_of_samples_per_iteration)]
+
+    def receiveEvaluation(self,evaluation):
         # store position and function value in history
-        self.updateSamplePositionAndFunctionHistory(iteration,isample,function_value)
-        # update the optimum value found by the individual swarm particle if necessary 
-        sample = self.samples[isample]
+        isample        = evaluation.isample
+        function_value = evaluation.function_value
+        self.updateSamplePositionAndFunctionHistory(evaluation.iteration,isample,function_value)
+        # update the optimum value found by the individual sample if necessary
+        sample         = self.samples[isample]
         if function_value>sample.optimum_function_value:
             self.updateSampleOptimumFunctionValueAndOptimumPosition(isample,function_value,sample.position[:])
-            
-    # Optimize the acquisition function
 
 class RandomSearch(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):

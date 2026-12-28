@@ -22,7 +22,6 @@ class outputManager:
         # first iteration of this run and its first configuration, different from 0 after a restart
         self.first_iteration                 = 0
         self.first_configuration_id          = 0
-        self.first_configuration_id_of_iteration = 0
         self.previous_run                    = None
 
         # best case found until now
@@ -110,32 +109,28 @@ class outputManager:
         return ( ((iteration+1)%self.iterations_between_prints==0) or (iteration+1==self.number_of_iterations) )
 
     def printStartOfIteration(self,iteration):
-        # all the evaluations of the previous iterations are completed
-        self.first_configuration_id_of_iteration = self.number_of_evaluations
         if self.isIterationToPrint(iteration):
             self.printTitle("Iteration "+str(iteration+1)+" / "+str(self.number_of_iterations))
 
-    def recordEvaluation(self,iteration,isample,position,function_value):
+    def recordEvaluation(self,evaluation):
         # called after each evaluation of the function to optimize
-        # the number of samples can be different for each iteration
-        configuration_id   = self.first_configuration_id_of_iteration+isample
-        configuration_name = getConfigurationName(configuration_id)
+        configuration_name = getConfigurationName(evaluation.configuration_id)
 
-        if self.isIterationToPrint(iteration):
-            self.printLine("  "+self.elapsedTimeToPrint()+"   "+configuration_name+"   function_value = {:.6g}".format(function_value))
+        if self.isIterationToPrint(evaluation.iteration):
+            self.printLine("  "+self.elapsedTimeToPrint()+"   "+configuration_name+"   function_value = {:.6g}".format(evaluation.function_value))
             if (self.print_samples_coordinates==True):
-                self.printCoordinates(position,number_of_spaces=13)
+                self.printCoordinates(evaluation.position,number_of_spaces=13)
                 self.printLine()
 
         # repr is used to write all the digits of the numbers
-        coordinates = [repr(float(coordinate)) for coordinate in position]
+        coordinates = [repr(float(coordinate)) for coordinate in evaluation.position]
         time_s      = round(time.time()-self.starting_time,3)
-        self.writeRowInHistoryFile([configuration_id,iteration+1,isample]+coordinates+[repr(float(function_value)),"finished",time_s],mode="a")
+        self.writeRowInHistoryFile([evaluation.configuration_id,evaluation.iteration+1,evaluation.isample]+coordinates+[repr(float(evaluation.function_value)),evaluation.status,time_s],mode="a")
 
         self.number_of_evaluations += 1
 
-        if (function_value>self.best_function_value):
-            self.updateBestCase(configuration_id,iteration,position,function_value)
+        if (evaluation.function_value>self.best_function_value):
+            self.updateBestCase(evaluation.configuration_id,evaluation.iteration,evaluation.position,evaluation.function_value)
             if (self.use_test_function==False):
                 self.updateLinkToBestConfiguration()
 

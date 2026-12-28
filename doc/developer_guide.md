@@ -2,16 +2,24 @@
 This guide explains how the code is organised, and how to add an optimization method. To use the library, see the [main README](../README.md).
 
 ## The main classes
-<p align="center"><img src="images/main_classes.png" width="560" alt="The optimization run contains the search space manager, the optimizer, the job manager and the output manager"></p>
+<p align="center"><img src="images/main_classes.png" width="560" alt="The optimization run contains the search space manager, the optimizer, the evaluation manager, the job manager and the output manager"></p>
 
 The function `createOptimizationRun` creates an object of the class `optimizationRun`, which contains the other objects:
 
 - **`optimization_run`** (class `optimizationRun`, file `discoveriMain.py`): checks the parameters given by the user, creates the other objects and executes the iterations.
 - **`search_space_manager`** (class `searchSpaceManager`, file `searchSpaceManagerClass.py`): knows the names and the limits of the parameters to optimize. It draws random positions, checks if a position is inside the limits, and converts positions to normalized values and back.
 - **`optimizer`** (a class derived from `Optimizer`, file `optimizerClasses.py`): chooses the positions to explore, using the previous results. There is a class for each method, or family of methods.
-- **`job_manager`** (class `jobManager`, file `jobManagerClass.py`): evaluates the function at these positions. It calls the Python function, or prepares the simulations, launches them, waits for their end and postprocesses them.
+- **`evaluation_manager`** (class `evaluationManager`, file `evaluationManagerClass.py`): evaluates the function at these positions. It calls the Python function, or launches the simulations with `job_manager`, waits for their end and postprocesses them.
+- **`job_manager`** (class `jobManager`, file `jobManagerClass.py`): only if the function is the result of simulations. It prepares the folder of a simulation, launches it and checks if it has finished.
 - **`output_manager`** (class `outputManager`, file `outputManagerClass.py`): prints on the screen, writes the files with the results and remembers the best case.
 - **`previous_run`** (class `previousRun`, file `previousRunClass.py`): only for a restart. It reads the results of the previous run and checks which parameters changed.
+
+The optimizer, `evaluation_manager` and `output_manager` exchange objects of the class `functionEvaluation`, defined in `evaluationManagerClass.py`. Each of them is an evaluation of the function, and contains:
+- `position`: values of the parameters
+- `status`: `"waiting"`, `"running"` or `"finished"`
+- `function_value`: the result, when it is available
+- `configuration_id`, `iteration`, `isample`: number of the evaluation, its iteration and the index of its sample
+- `directory`: folder of the simulation, if any
 
 The file `generalUtilities.py` contains functions used by more than one class.
 
@@ -19,9 +27,10 @@ The file `generalUtilities.py` contains functions used by more than one class.
 When `optimization_run` is created, the optimizer already chooses the positions of the first iteration. Then, `optimization_run.execute()` repeats these steps for each iteration:
 
 1. **Choose the positions:** `optimizer.updateSamplesForExploration()`. This step is skipped at the first iteration.
-2. **Evaluate the function:** `job_manager.performFunctionEvaluations(...)`. As soon as a result is available, it is given to the optimizer and written by `output_manager` in `optimization_history.csv`.
-3. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
-4. **Save the state:** `output_manager` writes `optimizer_history.npz`, which is necessary to restart. It also contains the state of the random number generators.
+2. **Prepare the evaluations:** `optimizer.getEvaluationsToPerform(...)` gives a list with an evaluation for each sample.
+3. **Evaluate the function:** `evaluation_manager.performEvaluations(evaluations)` gives back each evaluation as soon as its result is available. Then, `optimizer.receiveEvaluation(evaluation)` stores the result, and `output_manager.recordEvaluation(evaluation)` writes it in `optimization_history.csv`.
+4. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
+5. **Save the state:** `output_manager` writes `optimizer_history.npz`, which is necessary to restart. It also contains the state of the random number generators.
 
 ## The optimizers
 All the optimizers are derived from the class `Optimizer`:
@@ -90,7 +99,7 @@ class GaussianSearch(Optimizer):
 5. Describe the method and its hyperparameters in the [main README](../README.md#optimization-methods), with the references to the articles where it is described.
 6. Add a script in `examples/example_scripts`, and present the method in the [tutorials](../examples/tutorials/README.md).
 
-## Rules to follow
+## Coding guidelines
 - Use only the random numbers of `random` and `numpy.random`: they are controlled by `random_seed`, and their state is saved for the restart.
 - To change the position of a sample, write `sample.position[:] = new_position`. With `sample.position = new_position`, the sample could share its array with another variable, and change with it.
 - Print with `printMessage`, so that `print_output = False` works. Warnings use `print`, because they must always appear.
