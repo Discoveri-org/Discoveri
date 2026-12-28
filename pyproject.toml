@@ -1,5 +1,5 @@
 [build-system]
-requires      = ["setuptools>=77"]
+requires      = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,9 +8,8 @@ version         = "1.2.0.dev0"
 description     = "Derivative-free optimization of functions and of the results of simulations launched on a cluster"
 readme          = "README.md"
 requires-python = ">=3.10"
-license         = "GPL-3.0-or-later"
-license-files   = ["LICENCE/*"]
 authors         = [{name = "Francesco Massimo"}, {name = "Paul Kigaya"}]
+classifiers     = ["License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)"]
 dependencies    = ["numpy", "scipy>=1.7", "scikit-learn", "matplotlib", "pandas"]
 
 [project.optional-dependencies]
