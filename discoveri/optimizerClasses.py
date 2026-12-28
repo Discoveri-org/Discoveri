@@ -7,7 +7,6 @@
 import random
 import numpy as np
 import os,sys
-from scipy.stats import qmc
 import math
 
 # this import is needed for Adaptive Particle Swarm Optimization
@@ -51,14 +50,14 @@ class SwarmParticle(Sample):
         self.optimum_function_value = float('-inf')
 
 class Optimizer:
-    def __init__(self, name = "", number_of_samples_per_iteration = 1, number_of_dimensions = 1, search_interval = [], number_of_iterations = 1, **kwargs ):
+    def __init__(self, name = "", number_of_samples_per_iteration = 1, search_space_manager = None, number_of_iterations = 1, **kwargs ):
         
         self.name                            = name                             # name of the optimizer
         self.number_of_iterations            = number_of_iterations             # maximum number of iterations
         self.number_of_samples_per_iteration = number_of_samples_per_iteration  # number of samples drawn at each iteration
-        self.number_of_dimensions            = number_of_dimensions             # number of dimensions of the parameter space to explore
+        self.search_space_manager            = search_space_manager             # names and limits of the parameters to optimize
+        self.number_of_dimensions            = search_space_manager.number_of_dimensions # number of dimensions of the parameter space to explore
         self.optimizer_hyperparameters       = kwargs
-        self.search_interval                 = search_interval                  # list of lists, with the boundaries of the space to explore
         self.optimum_position                = None                             # optimum position found by the optimizer, yielding the swarm_optimum_function_value
         self.optimum_function_value          = float('-inf')                    # maximum value found of the function to optimize, in all the the swarm
         self.samples                         = []                               # array containing the explored samples at the present iterations
@@ -69,10 +68,7 @@ class Optimizer:
         # dimension 1 : sample number
         # dimension 2 : the first number_of_dimensions indices give the number_of_dimensions components of the isample position at that iteration,
         #               while the last index gives the value of that function found by isample at that iteration
-        self.history_samples_positions_and_function_values = np.zeros(shape=(number_of_iterations,number_of_samples_per_iteration,number_of_dimensions+1)) 
-        
-        # this is used mostly for normalizations
-        self.search_interval_size            = [self.search_interval[idim][1]-self.search_interval[idim][0] for idim in range(0,self.number_of_dimensions)]
+        self.history_samples_positions_and_function_values = np.zeros(shape=(number_of_iterations,number_of_samples_per_iteration,self.number_of_dimensions+1))
         
         # used for optimizers with a predictive model e.g. Bayesian Optimization
         self.number_of_tests                 = 1
@@ -96,7 +92,7 @@ class Optimizer:
         printMessage("Number of iterations                     = ",self.number_of_iterations)
         printMessage("Number of dimensions                     = ",self.number_of_dimensions)
         printMessage("Number of samples per iteration          = ",self.number_of_samples_per_iteration)
-        printMessage("Search interval                          = ",self.search_interval)
+        printMessage("Search interval                          = ",self.search_space_manager.search_interval)
         printMessage("Hyperparameters provided by the user     = ",kwargs,"\n")
     
     def updateSamplesForExploration(self):
@@ -112,12 +108,6 @@ class Optimizer:
         # dictionary of the arrays to save in optimizer_history.npz, empty if the optimizer has no quantities to save
         return {}
         
-    def isInsideSearchInterval(self,positions):
-        # True for each row of positions inside the search interval
-        lower_limits = np.array([interval[0] for interval in self.search_interval])
-        upper_limits = np.array([interval[1] for interval in self.search_interval])
-        return np.all((positions>=lower_limits) & (positions<=upper_limits),axis=1)
-
     def restartFromPreviousRun(self,previous_run):
         # continue from the last iteration of previous_run, using its positions and function values.
         # If the search interval changed, the positions outside the new one are not used to find the optimum
@@ -130,7 +120,7 @@ class Optimizer:
 
         for iteration,samples_of_this_iteration in enumerate(previous_run.positions_and_function_values):
             self.history_samples_positions_and_function_values[iteration,0:len(samples_of_this_iteration),:] = samples_of_this_iteration
-            is_inside                  = self.isInsideSearchInterval(samples_of_this_iteration[:,0:self.number_of_dimensions])
+            is_inside                  = self.search_space_manager.isInside(samples_of_this_iteration[:,0:self.number_of_dimensions])
             for isample in range(0,len(samples_of_this_iteration)):
                 index_sample           = isample%self.number_of_samples_per_iteration
                 position               = samples_of_this_iteration[isample,0:self.number_of_dimensions]
@@ -178,50 +168,35 @@ class Optimizer:
     # Optimize the acquisition function
 
 class RandomSearch(Optimizer):
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         self.checkHyperparameters(["use_Halton_sequence"])
 
         self.seed_Halton_sequence     = np.random.randint(2**31-1)
-        self.sampler_for_position     = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=self.seed_Halton_sequence)
         self.total_sample_index       = 0
-        self.random_position_sequence = self.sampler_for_position.random(n=self.number_of_samples_per_iteration*self.number_of_iterations)
-        
-        
+        # positions of all the iterations, used only with a Halton sequence
+        self.random_positions         = self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration*self.number_of_iterations,seed_Halton_sequence=self.seed_Halton_sequence)
+
         default_value_use_Halton_sequence  = True
         self.use_Halton_sequence           = kwargs.get('use_Halton_sequence', default_value_use_Halton_sequence)
 
         # Initialize each sample
         for isample in range(self.number_of_samples_per_iteration):
-            position = np.zeros(self.number_of_dimensions)
-            if (self.use_Halton_sequence==True):
-                # use a Halton sequence to sample more uniformly the parameter space
-                for idim in range(0,self.number_of_dimensions):
-                    position[idim] = self.search_interval[idim][0]+self.random_position_sequence[isample][idim]*(self.search_interval[idim][1]-self.search_interval[idim][0]) #np.random.uniform(self.search_interval[dimension][0], self.search_interval[dimension][1])
-            else: 
-                # do not use Halton sequence
-                for idim in range(0,self.number_of_dimensions):
-                    random_number  = np.random.uniform(0., 1.)
-                    position[idim] = self.search_interval[idim][0]+random_number*(self.search_interval[idim][1]-self.search_interval[idim][0]) 
-            random_sample          = RandomSearchSample(position) 
-            self.samples.append(random_sample)
-            self.total_sample_index = self.total_sample_index+1
-            self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
-        
+            self.samples.append(RandomSearchSample(np.zeros(self.number_of_dimensions)))
+        self.pseudorandomlyExtractNewPositionsToExplore()
+        for isample in range(self.number_of_samples_per_iteration):
+            self.samples[isample].optimum_position[:] = self.samples[isample].position
+            self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = self.samples[isample].position
+
     def pseudorandomlyExtractNewPositionsToExplore(self):
+        if (self.use_Halton_sequence==True):
+            new_positions = self.random_positions[self.total_sample_index:self.total_sample_index+self.number_of_samples_per_iteration]
+        else:
+            new_positions = self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration,use_Halton_sequence=False)
         for isample in range(0,self.number_of_samples_per_iteration):
-            if (self.use_Halton_sequence==True):
-                # use a Halton sequence to sample more uniformly the parameter space
-                for idim in range(self.number_of_dimensions):
-                    # extract random number
-                    self.samples[isample].position[idim] = self.search_interval[idim][0]+self.random_position_sequence[self.total_sample_index][idim]*(self.search_interval[idim][1]-self.search_interval[idim][0]) #np.random.uniform(self.search_interval[dimension][0],self.search_interval[dimension][1],1)[0]
-            else:
-                # do not use Halton sequence
-                for idim in range(0,self.number_of_dimensions):
-                    random_number                        = np.random.uniform(0., 1.)
-                    self.samples[isample].position[idim] = self.search_interval[idim][0]+random_number*(self.search_interval[idim][1]-self.search_interval[idim][0]) 
-            self.total_sample_index = self.total_sample_index+1
-            
+            self.samples[isample].position[:] = new_positions[isample]
+        self.total_sample_index = self.total_sample_index+self.number_of_samples_per_iteration
+
     def updateSamplesForExploration(self):
         # randomly choose new samples, store position history
         self.pseudorandomlyExtractNewPositionsToExplore()
@@ -235,13 +210,12 @@ class RandomSearch(Optimizer):
         number_of_remaining_iterations = self.number_of_iterations-previous_run.number_of_iterations
         if (previous_run.restore_random_state==True):
             self.seed_Halton_sequence  = int(previous_run.quantities["restart_seed_Halton_sequence"])
-        self.sampler_for_position      = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=self.seed_Halton_sequence)
-        self.random_position_sequence  = self.sampler_for_position.random(n=self.total_sample_index+self.number_of_samples_per_iteration*number_of_remaining_iterations)
+        self.random_positions          = self.search_space_manager.drawRandomPositions(self.total_sample_index+self.number_of_samples_per_iteration*number_of_remaining_iterations,seed_Halton_sequence=self.seed_Halton_sequence)
 
 class UserDefinedSamples(Optimizer):
     # the function is evaluated at the positions provided by the user, without optimizing it
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, positions, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, positions, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         self.checkHyperparameters(["positions"])
 
         self.positions = positions
@@ -263,8 +237,8 @@ class UserDefinedSamples(Optimizer):
             self.samples[isample].position[:] = self.positions[index_first_sample+isample]
 
 class GridSearch(Optimizer):
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
             
         self.checkHyperparameters(["samples_per_dimension"])
 
@@ -294,9 +268,9 @@ class GridSearch(Optimizer):
             self.samples.append(random_sample)
         
         # fill the population with the correct position, print and save
-        position_arrays_along_dimensions = [np.linspace(self.search_interval[idim][0], self.search_interval[idim][1], num=self.samples_per_dimension[idim]) for idim in range(self.number_of_dimensions)]
+        position_arrays_along_dimensions = [np.linspace(self.search_space_manager.lower_limits[idim], self.search_space_manager.upper_limits[idim], num=self.samples_per_dimension[idim]) for idim in range(self.number_of_dimensions)]
         mesh_grid       = np.meshgrid(*position_arrays_along_dimensions, indexing='ij')
-        self.flat_mesh_grid  = np.array(mesh_grid).reshape(number_of_dimensions, -1).T; 
+        self.flat_mesh_grid  = np.array(mesh_grid).reshape(self.number_of_dimensions, -1).T
         for isample in range(0,self.number_of_samples_per_iteration):
             for idim in range(self.number_of_dimensions):
                 self.samples[isample].position[idim]=self.flat_mesh_grid[isample, idim] 
@@ -311,8 +285,8 @@ class GridSearch(Optimizer):
     
 class ParticleSwarmOptimization(Optimizer):
     # in this Optimizer, each sample is a particle of the swarm
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         
         available_hyperparameters      = ["boundary_conditions"]
         if (self.name=="Particle Swarm Optimization"):
@@ -345,7 +319,7 @@ class ParticleSwarmOptimization(Optimizer):
         # maximum speed for a particle, it must be a vector with number_of_dimensions elements
         default_max_speed = np.zeros(self.number_of_dimensions)
         for idim in range(0,self.number_of_dimensions):
-            default_max_speed[idim]   = 0.4*(self.search_interval[idim][1]-self.search_interval[idim][0])
+            default_max_speed[idim]   = 0.4*self.search_space_manager.search_interval_size[idim]
                 
         self.max_speed                                     = kwargs.get('max_speed', default_max_speed)
         
@@ -507,7 +481,7 @@ class ParticleSwarmOptimization(Optimizer):
             # start with the maximum speed initially to promote exploration
             self.max_speed = np.zeros(self.number_of_dimensions)
             for idim in range(0,self.number_of_dimensions):
-                self.max_speed[idim] = self.mu*(self.search_interval[idim][1]-self.search_interval[idim][0])
+                self.max_speed[idim] = self.mu*self.search_space_manager.search_interval_size[idim]
             
             printMessage("max_speed                                = ",self.max_speed                        )
             printMessage("c1 (initial)                             = ",self.c1                               )
@@ -568,17 +542,14 @@ class ParticleSwarmOptimization(Optimizer):
             
             
         # use scrambled Halton sampler to extract initial positions
-        self.halton_sampler_position                 = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
-        self.halton_sampler_random_position          = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
+        initial_random_positions                     = self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration)
 
         # Initialize each particle the swarm
         for iparticle in range(0,self.number_of_samples_per_iteration):
-            position = np.zeros(self.number_of_dimensions)
+            position = initial_random_positions[iparticle].copy()
             velocity = np.zeros(self.number_of_dimensions)
-            
+
             for idim in range(0,self.number_of_dimensions):
-                # use a scrambled Halton sequence to sample more uniformly the parameter space
-                position[idim] = self.search_interval[idim][0]+self.halton_sampler_random_position[iparticle][idim]*self.search_interval_size[idim] #np.random.uniform(search_interval[dimension][0], search_interval[dimension][1])
                 # use initial velocity proportional to the search_space size in this dimension
                 velocity[idim] = self.max_speed[idim]*np.random.uniform(-1, 1)
                 particle       = SwarmParticle(position,velocity)
@@ -656,29 +627,29 @@ class ParticleSwarmOptimization(Optimizer):
                     # update velocity
                     self.samples[iparticle].velocity[idim] = self.w_FSTPSO[iparticle,self.iteration_number] * self.samples[iparticle].velocity[idim] + cognitive_velocity + social_velocity    
                     # limit the absolute value of velocity to the interval [L,U]
-                    min_absolute_value_velocity = self.L_FSTPSO[iparticle,self.iteration_number]*self.search_interval_size[idim]
-                    max_absolute_value_velocity = self.U_FSTPSO[iparticle,self.iteration_number]*self.search_interval_size[idim]
+                    min_absolute_value_velocity = self.L_FSTPSO[iparticle,self.iteration_number]*self.search_space_manager.search_interval_size[idim]
+                    max_absolute_value_velocity = self.U_FSTPSO[iparticle,self.iteration_number]*self.search_space_manager.search_interval_size[idim]
                     self.samples[iparticle].velocity[idim] = np.sign(self.samples[iparticle].velocity[idim])*np.clip(np.abs(self.samples[iparticle].velocity[idim]),min_absolute_value_velocity,max_absolute_value_velocity)
                 # Update individual particle position
                 self.samples[iparticle].position += self.samples[iparticle].velocity
                             
             # Boundary condition on position:
             for idim in range(self.number_of_dimensions):
-                if ((self.samples[iparticle].position[idim] < self.search_interval[idim][0]) or (self.samples[iparticle].position[idim] > self.search_interval[idim][1])):
+                if ((self.samples[iparticle].position[idim] < self.search_space_manager.lower_limits[idim]) or (self.samples[iparticle].position[idim] > self.search_space_manager.upper_limits[idim])):
                     if (self.boundary_conditions=="relocating"):
                         # if the particle exits the search_interval in one of its position coordinates,
                         # reassign that coordinate randomly within the search_interval boundaries;
                         # don't change the velocity
-                        self.samples[iparticle].position[idim] = self.search_interval[idim][0]+np.random.uniform(0., 1.)*(self.search_interval[idim][1]-self.search_interval[idim][0])
+                        self.samples[iparticle].position[idim] = self.search_space_manager.lower_limits[idim]+np.random.uniform(0., 1.)*self.search_space_manager.search_interval_size[idim]
                     elif (self.boundary_conditions=="damping"):
                         # if the particle exits the search_interval in one of its position coordinates,
                         # reassign that coordinate at the search_interval boundary that was crossed;
                         # the velocity is inverted and multiplied by a random number within [0,1)
                         self.samples[iparticle].velocity[idim] = -np.random.uniform(0., 1.)*self.samples[iparticle].velocity[idim]
-                        if   (self.samples[iparticle].position[idim] < self.search_interval[idim][0]):
-                            self.samples[iparticle].position[idim] = self.search_interval[idim][0]
-                        elif (self.samples[iparticle].position[idim] > self.search_interval[idim][1]):
-                            self.samples[iparticle].position[idim] = self.search_interval[idim][1]
+                        if   (self.samples[iparticle].position[idim] < self.search_space_manager.lower_limits[idim]):
+                            self.samples[iparticle].position[idim] = self.search_space_manager.lower_limits[idim]
+                        elif (self.samples[iparticle].position[idim] > self.search_space_manager.upper_limits[idim]):
+                            self.samples[iparticle].position[idim] = self.search_space_manager.upper_limits[idim]
                    
         if ((self.use_multiple_swarms == True) and (self.subswarm_regrouping==True) and (self.iteration_number!=0) and ((self.iteration_number+1)%self.iterations_beween_subswarm_regrouping==0)):
             self.regroup_subswarms()
@@ -701,11 +672,7 @@ class ParticleSwarmOptimization(Optimizer):
         for i in range(self.number_of_samples_per_iteration):
             for j in range(self.number_of_samples_per_iteration):
                 if j != i:
-                    normalized_distances[i, j] = normalized_euclidean_distance(
-                        self.samples[i].position,
-                        self.samples[j].position,
-                        np.asarray(self.search_interval_size)
-                    )
+                    normalized_distances[i, j] = self.search_space_manager.normalizedDistance(self.samples[i].position,self.samples[j].position)
         sum_distances = np.sum(normalized_distances, axis=1)
         average_distance_from_other_particles = sum_distances / (self.number_of_samples_per_iteration - 1)
         
@@ -753,7 +720,7 @@ class ParticleSwarmOptimization(Optimizer):
         self.mu = (  1. / ( 1.+self.alpha*np.exp(-self.beta*self.f) ) )
         
         for idim in range(0,self.number_of_dimensions):
-            self.max_speed[idim] = self.mu*(self.search_interval[idim][1]-self.search_interval[idim][0])
+            self.max_speed[idim] = self.mu*self.search_space_manager.search_interval_size[idim]
             
         # store some history of the varying terms    
         self.history_c1[self.iteration_number] = self.c1
@@ -778,14 +745,14 @@ class ParticleSwarmOptimization(Optimizer):
             sigma_max                 = 1.0 
             sigma_min                 = 0.1
             rms_width_mutation        = sigma_max-(self.iteration_number+2)*(sigma_max-sigma_min)/self.number_of_iterations
-            rms_width_mutation        = rms_width_mutation*(self.search_interval_size[index_dimension_to_mutate])
+            rms_width_mutation        = rms_width_mutation*self.search_space_manager.search_interval_size[index_dimension_to_mutate]
             
             # start from the best particle position
             # generate new coordinates until one is found within the search_interval in that dimension,
             # by adding to this best position a float drawn from a Gaussian distribution
             candidate_mutated_coordinate = float('-inf')
-            while ( (candidate_mutated_coordinate > self.search_interval[index_dimension_to_mutate][1]) \
-                or (candidate_mutated_coordinate < self.search_interval[index_dimension_to_mutate][0]) ):
+            while ( (candidate_mutated_coordinate > self.search_space_manager.upper_limits[index_dimension_to_mutate]) \
+                or (candidate_mutated_coordinate < self.search_space_manager.lower_limits[index_dimension_to_mutate]) ):
                 candidate_mutated_coordinate = position_best_particle[index_dimension_to_mutate]+rms_width_mutation*np.random.normal(0, 1, 1)[0]
             
             # and substitute this mutated position to the position of the worst particle of the swarm
@@ -831,13 +798,11 @@ class ParticleSwarmOptimization(Optimizer):
         # the hyperparameters are adapted just before computing the new positions
         self.number_of_adaptations      = number_of_previous_iterations-1
 
-        lower_limits                    = np.array([interval[0] for interval in self.search_interval])
-        upper_limits                    = np.array([interval[1] for interval in self.search_interval])
         self.history_velocity[0:number_of_previous_iterations] = quantities["velocity"][0:number_of_previous_iterations]
         for iparticle,particle in enumerate(self.samples):
             particle.velocity[:]        = self.history_velocity[self.iteration_number,iparticle]
             # if the search interval changed, move to its boundary the particles that are outside
-            particle.position[:]        = np.clip(particle.position,lower_limits,upper_limits)
+            particle.position[:]        = self.search_space_manager.moveInside(particle.position)
             if (particle.optimum_function_value==float('-inf')):
                 particle.optimum_position[:] = particle.position
 
@@ -850,7 +815,7 @@ class ParticleSwarmOptimization(Optimizer):
                 self.history_subswarm_index[iteration]      = quantities["subswarm_index"][iteration]
                 for iswarm in range(0,self.number_of_subswarms):
                     self.particles_indices_in_subswarm[iswarm] = np.flatnonzero(self.history_subswarm_index[iteration]==iswarm)
-                is_outside                                  = (self.isInsideSearchInterval(history[iteration,:,0:self.number_of_dimensions])==False)
+                is_outside                                  = (self.search_space_manager.isInside(history[iteration,:,0:self.number_of_dimensions])==False)
                 history[iteration,is_outside,self.number_of_dimensions] = float('-inf')
                 self.operationsAfterUpdateOfOptimumFunctionValueAndPosition()
             history[0:number_of_previous_iterations,:,self.number_of_dimensions] = function_values
@@ -889,7 +854,7 @@ class ParticleSwarmOptimization(Optimizer):
         # compute distance_factor
         present_position                                   = self.samples[iparticle].position
         past_position                                      = self.history_samples_positions_and_function_values[self.iteration_number-1,iparticle,0:self.number_of_dimensions]
-        normalized_distance_present_past_position          = normalized_euclidean_distance(present_position,past_position,self.search_interval_size)
+        normalized_distance_present_past_position          = self.search_space_manager.normalizedDistance(present_position,past_position)
         distance_factor                                    = normalized_distance_present_past_position/self.delta_max
         
         # compute improvement_factor
@@ -919,7 +884,7 @@ class ParticleSwarmOptimization(Optimizer):
                 
                 
             # normalized distance between the particle and the optimum
-            self.delta_FSTPSO[iparticle,self.iteration_number] = normalized_euclidean_distance(self.samples[iparticle].position,global_best_position,self.search_interval_size)
+            self.delta_FSTPSO[iparticle,self.iteration_number] = self.search_space_manager.normalizedDistance(self.samples[iparticle].position,global_best_position)
                                                            
             self.Phi_FSTPSO[iparticle,self.iteration_number]   = self.computePhiFSTPSO(iparticle)
                                                                                    
@@ -1003,15 +968,15 @@ class ParticleSwarmOptimization(Optimizer):
         for iparticle in range(0,self.number_of_samples_per_iteration):
             # reset the velocity
             for idim in range(0,self.number_of_dimensions):
-                self.samples[iparticle].velocity[idim] = random.uniform(-1, 1)*self.search_interval_size[idim]
+                self.samples[iparticle].velocity[idim] = random.uniform(-1, 1)*self.search_space_manager.search_interval_size[idim]
                 
                 # limit the absolute value of velocity
                 if (self.name != "FST-PSO"):
                     self.samples[iparticle].velocity[idim] = np.clip(self.samples[iparticle].velocity[idim],-self.max_speed[idim],self.max_speed[idim])
                 else:
                     # limit the absolute value of velocity to the interval [L,U]
-                    min_absolute_value_velocity = self.L_FSTPSO[iparticle,self.iteration_number]*self.search_interval_size[idim]
-                    max_absolute_value_velocity = self.U_FSTPSO[iparticle,self.iteration_number]*self.search_interval_size[idim]
+                    min_absolute_value_velocity = self.L_FSTPSO[iparticle,self.iteration_number]*self.search_space_manager.search_interval_size[idim]
+                    max_absolute_value_velocity = self.U_FSTPSO[iparticle,self.iteration_number]*self.search_space_manager.search_interval_size[idim]
                     self.samples[iparticle].velocity[idim] = np.sign(self.samples[iparticle].velocity[idim])*np.clip(np.abs(self.samples[iparticle].velocity[idim]),min_absolute_value_velocity,max_absolute_value_velocity)
     
     def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
@@ -1051,8 +1016,8 @@ class ParticleSwarmOptimization(Optimizer):
 
 
 class BayesianOptimization(Optimizer):
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         
         self.checkHyperparameters(["number_of_tests","nu","length_scale","length_scale_bounds","xi","number_of_initial_random_samples","use_Halton_sequence"])
 
@@ -1088,32 +1053,26 @@ class BayesianOptimization(Optimizer):
         printMessage("")
         
         
-        # Initial random samples, with coordinates between 0 and 1
-        self.halton_sampler_position   = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
-        if (self.use_Halton_sequence==True):
-            # use a Halton sequence to sample more uniformly the parameter space
-            initial_random_positions   = self.halton_sampler_position.random(n=self.number_of_samples_per_iteration)
-        else:
-            initial_random_positions   = np.random.uniform(size=(self.number_of_samples_per_iteration,self.number_of_dimensions))
-        
-        
+        # Initial random samples
+        seed_Halton_sequence           = np.random.randint(2**31-1)
+        initial_random_positions       = self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration,use_Halton_sequence=self.use_Halton_sequence,seed_Halton_sequence=seed_Halton_sequence)
+
+
         # NOTE: X is normalized by the search_interval_size in each dimension
         self.X = np.zeros(shape=(self.number_of_samples_per_iteration, self.number_of_dimensions)) # all normalized positions explored by the Bayesian Optimization
         self.y = np.zeros((self.number_of_samples_per_iteration,1))                                # all the function values found by the Bayesian Optimization
         # Initialize each sample
         for isample in range(self.number_of_samples_per_iteration):
-            position = np.zeros(self.number_of_dimensions)
-            for idim in range(0,self.number_of_dimensions):
-                position[idim]       = search_interval[idim][0]+initial_random_positions[isample][idim]*(search_interval[idim][1]-search_interval[idim][0]) #np.random.uniform(self.search_interval[dimension][0], self.search_interval[dimension][1])
-                self.X[isample,idim] = position[idim]/self.search_interval_size[idim] # normalize data
+            position                 = initial_random_positions[isample].copy()
+            self.X[isample,:]        = position/self.search_space_manager.search_interval_size # normalize data
             random_sample            = RandomSearchSample(position) 
             self.samples.append(random_sample)
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
     
     def maximizeAcquisitionFunction(self,model,X):
         # find the normalized position where the acquisition function is maximum
-        lower_limits = np.array([interval[0]/size for interval,size in zip(self.search_interval,self.search_interval_size)])
-        upper_limits = np.array([interval[1]/size for interval,size in zip(self.search_interval,self.search_interval_size)])
+        lower_limits = self.search_space_manager.lower_limits/self.search_space_manager.search_interval_size
+        upper_limits = self.search_space_manager.upper_limits/self.search_space_manager.search_interval_size
 
         # evaluate the acquisition function at random test points and pick the best one
         X_test       = np.random.uniform(lower_limits,upper_limits,size=(self.number_of_tests,self.number_of_dimensions))
@@ -1157,10 +1116,9 @@ class BayesianOptimization(Optimizer):
 
         # denormalize because XsamplesChosenWithSurrogateModel is normalized, but the positions are not
         for isample in range(0,self.number_of_samples_per_iteration):
-            for idim in range(0,self.number_of_dimensions):
-                position_coordinate                  = self.XsamplesChosenWithSurrogateModel[isample,idim]*self.search_interval_size[idim]
-                # avoid positions outside the search interval due to the finite precision
-                self.samples[isample].position[idim] = np.clip(position_coordinate,self.search_interval[idim][0],self.search_interval[idim][1])
+            position                          = self.XsamplesChosenWithSurrogateModel[isample]*self.search_space_manager.search_interval_size
+            # avoid positions outside the search interval due to the finite precision
+            self.samples[isample].position[:] = self.search_space_manager.moveInside(position)
 
     def updateSamplesForExploration(self):
         # after the first iteration, the number of samples is the one chosen by the user for each iteration
@@ -1174,7 +1132,7 @@ class BayesianOptimization(Optimizer):
     def restoreStateFromPreviousRun(self,previous_run):
         # fit the regressor model to all the previous data, including those outside the search interval
         previous_samples = np.vstack(previous_run.positions_and_function_values)
-        self.X           = previous_samples[:,0:self.number_of_dimensions]/np.asarray(self.search_interval_size)
+        self.X           = previous_samples[:,0:self.number_of_dimensions]/self.search_space_manager.search_interval_size
         self.y           = previous_samples[:,self.number_of_dimensions].reshape(-1,1)
         self.model.fit(self.X, self.y)
 
@@ -1189,14 +1147,14 @@ class BayesianOptimization(Optimizer):
         else: # if it is one of the next iterations
             # add the new samples to the dataset
             for isample in range(0,self.number_of_samples_per_iteration):
-                self.X = np.vstack((self.X, self.samples[isample].position/np.asarray(self.search_interval_size)))
+                self.X = np.vstack((self.X, self.samples[isample].position/self.search_space_manager.search_interval_size))
                 self.y = np.vstack((self.y, self.history_samples_positions_and_function_values[self.iteration_number,isample,self.number_of_dimensions]))
             # fit to the whole dataset including the new observations
             self.model.fit(self.X, self.y)
             
 class GeneticAlgorithm(Optimizer):
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         self.checkHyperparameters(["crossover_extension","probability_of_mutation","mutation_distribution_index"])
 
         # Genetic algorithm for real parameters, where:
@@ -1236,18 +1194,14 @@ class GeneticAlgorithm(Optimizer):
         printMessage("mutation_distribution_index              = ",self.mutation_distribution_index)
         printMessage("")
 
-        self.lower_limits               = np.array([interval[0] for interval in self.search_interval],dtype=float)
-        self.upper_limits               = np.array([interval[1] for interval in self.search_interval],dtype=float)
-
         # population from which the parents are chosen, ordered from the best element to the worst
         self.population_positions       = np.zeros(shape=(0,self.number_of_dimensions))
         self.population_function_values = np.zeros(0)
 
         # use a Halton sequence to sample more uniformly the parameter space at the first iteration
-        halton_sampler_position         = qmc.Halton(d=self.number_of_dimensions, scramble=True, seed=np.random.randint(2**31-1))
-        halton_sampler_random_position  = halton_sampler_position.random(n=self.number_of_samples_per_iteration)
+        initial_random_positions        = self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration)
         for isample in range(0,self.number_of_samples_per_iteration):
-            position                    = self.lower_limits+halton_sampler_random_position[isample]*(self.upper_limits-self.lower_limits)
+            position                    = initial_random_positions[isample].copy()
             self.samples.append(RandomSearchSample(position))
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
 
@@ -1268,7 +1222,7 @@ class GeneticAlgorithm(Optimizer):
     def restoreStateFromPreviousRun(self,previous_run):
         # the population is made of the best samples of the previous iterations, inside the search interval
         previous_samples                = np.vstack(previous_run.positions_and_function_values)
-        self.addSamplesToPopulation(previous_samples[self.isInsideSearchInterval(previous_samples[:,0:self.number_of_dimensions])])
+        self.addSamplesToPopulation(previous_samples[self.search_space_manager.isInside(previous_samples[:,0:self.number_of_dimensions])])
         if (len(self.population_positions)<3):
             raise ValueError("the previous run must have at least 3 samples inside the new search_interval to restart the Genetic Algorithm.")
 
@@ -1293,31 +1247,30 @@ class GeneticAlgorithm(Optimizer):
         # each coordinate of the child is uniformly distributed in an interval that contains the coordinates of the parents,
         # extended on each side by crossover_extension times their distance
         extension              = self.crossover_extension*np.abs(position_parent_1-position_parent_2)
-        lower_limits_crossover = np.maximum(np.minimum(position_parent_1,position_parent_2)-extension,self.lower_limits)
-        upper_limits_crossover = np.minimum(np.maximum(position_parent_1,position_parent_2)+extension,self.upper_limits)
+        lower_limits_crossover = np.maximum(np.minimum(position_parent_1,position_parent_2)-extension,self.search_space_manager.lower_limits)
+        upper_limits_crossover = np.minimum(np.maximum(position_parent_1,position_parent_2)+extension,self.search_space_manager.upper_limits)
         return np.random.uniform(lower_limits_crossover,upper_limits_crossover)
 
     def mutation(self,position):
         # polynomial mutation: small displacements are more probable than large ones,
         # and the mutated coordinates always remain in the search interval
-        search_interval_size       = self.upper_limits-self.lower_limits
         exponent                   = self.mutation_distribution_index+1.
         for idim in range(0,self.number_of_dimensions):
             if (np.random.rand() < self.probability_of_mutation):
                 random_number      = np.random.rand()
                 if (random_number < 0.5): # displacement towards the lower limit
-                    normalized_distance_from_limit = (position[idim]-self.lower_limits[idim])/search_interval_size[idim]
+                    normalized_distance_from_limit = (position[idim]-self.search_space_manager.lower_limits[idim])/self.search_space_manager.search_interval_size[idim]
                     normalized_displacement        = (2.*random_number+(1.-2.*random_number)*(1.-normalized_distance_from_limit)**exponent)**(1./exponent)-1.
                 else:                     # displacement towards the upper limit
-                    normalized_distance_from_limit = (self.upper_limits[idim]-position[idim])/search_interval_size[idim]
+                    normalized_distance_from_limit = (self.search_space_manager.upper_limits[idim]-position[idim])/self.search_space_manager.search_interval_size[idim]
                     normalized_displacement        = 1.-(2.*(1.-random_number)+(2.*random_number-1.)*(1.-normalized_distance_from_limit)**exponent)**(1./exponent)
-                position[idim]     = position[idim]+normalized_displacement*search_interval_size[idim]
+                position[idim]     = position[idim]+normalized_displacement*self.search_space_manager.search_interval_size[idim]
         # avoid positions outside the search interval due to the finite precision
-        return np.clip(position,self.lower_limits,self.upper_limits)
+        return self.search_space_manager.moveInside(position)
 
 class CMAES(Optimizer):
-    def __init__(self, name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs):
-        super().__init__(name, number_of_samples_per_iteration, number_of_dimensions, search_interval, number_of_iterations, **kwargs)
+    def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
+        super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         self.checkHyperparameters(["initial_step_size"])
 
         # Covariance Matrix Adaptation Evolution Strategy,
@@ -1340,9 +1293,6 @@ class CMAES(Optimizer):
         printMessage("\n -- hyperparameters used by the optimizer -- ")
         printMessage("initial_step_size                        = ",self.initial_step_size)
         printMessage("")
-
-        self.lower_limits               = np.array([interval[0] for interval in self.search_interval],dtype=float)
-        self.upper_limits               = np.array([interval[1] for interval in self.search_interval],dtype=float)
 
         # weights of the best samples, in decreasing order
         self.number_of_selected_samples = self.number_of_samples_per_iteration//2
@@ -1402,11 +1352,11 @@ class CMAES(Optimizer):
         for history_quantity,name in [(self.history_mean,"mean"),(self.history_step_size,"step_size"),(self.history_covariance_matrix,"covariance_matrix")]:
             history_quantity[0:number_of_previous_iterations] = previous_run.quantities[name][0:number_of_previous_iterations]
 
-        if (previous_run.parameters["search_interval"]!=np.asarray(self.search_interval,dtype=float).tolist()):
+        if (previous_run.parameters["search_interval"]!=np.asarray(self.search_space_manager.search_interval,dtype=float).tolist()):
             # express the distribution in the new normalized search space
             previous_limits              = np.array(previous_run.parameters["search_interval"])
             previous_size                = previous_limits[:,1]-previous_limits[:,0]
-            ratio_of_sizes               = previous_size/(self.upper_limits-self.lower_limits)
+            ratio_of_sizes               = previous_size/self.search_space_manager.search_interval_size
             eigenvalues,eigenvectors     = self.computeEigenvaluesAndEigenvectors()
             previous_square_root         = np.dot(eigenvectors*np.sqrt(eigenvalues),eigenvectors.T)
             self.covariance_matrix       = self.covariance_matrix*np.outer(ratio_of_sizes,ratio_of_sizes)
@@ -1416,7 +1366,7 @@ class CMAES(Optimizer):
             self.path_c                  = ratio_of_sizes*self.path_c
             # the mean must be inside the new search interval, and the width of the distribution smaller than its size
             mean                         = previous_limits[:,0]+self.mean*previous_size
-            self.mean                    = np.clip((mean-self.lower_limits)/(self.upper_limits-self.lower_limits),0.,1.)
+            self.mean                    = np.clip(self.search_space_manager.normalizePositions(mean),0.,1.)
             self.step_size               = min(self.step_size,1./np.sqrt(np.max(np.diag(self.covariance_matrix))))
 
     def updateSamplesForExploration(self):
@@ -1424,7 +1374,6 @@ class CMAES(Optimizer):
         self.drawSamples()
 
     def drawSamples(self):
-        search_interval_size        = self.upper_limits-self.lower_limits
         eigenvalues,eigenvectors    = self.computeEigenvaluesAndEigenvectors()
         maximum_number_of_draws     = 100
         for isample in range(0,self.number_of_samples_per_iteration):
@@ -1436,12 +1385,12 @@ class CMAES(Optimizer):
                     break
             # if all the draws are outside the search interval, the last one is moved to its boundary
             normalized_position     = np.clip(normalized_position,0.,1.)
-            self.samples[isample].position[:] = np.clip(self.lower_limits+normalized_position*search_interval_size,self.lower_limits,self.upper_limits)
+            self.samples[isample].position[:] = self.search_space_manager.moveInside(self.search_space_manager.denormalizePositions(normalized_position))
 
         # store the distribution, using the units of the search interval for the mean and the covariance matrix
-        self.history_mean             [self.iteration_number] = self.lower_limits+self.mean*search_interval_size
+        self.history_mean             [self.iteration_number] = self.search_space_manager.denormalizePositions(self.mean)
         self.history_step_size        [self.iteration_number] = self.step_size
-        self.history_covariance_matrix[self.iteration_number] = self.step_size**2*self.covariance_matrix*np.outer(search_interval_size,search_interval_size)
+        self.history_covariance_matrix[self.iteration_number] = self.step_size**2*self.covariance_matrix*np.outer(self.search_space_manager.search_interval_size,self.search_space_manager.search_interval_size)
 
     def computeEigenvaluesAndEigenvectors(self):
         eigenvalues,eigenvectors = np.linalg.eigh(self.covariance_matrix)
@@ -1457,7 +1406,7 @@ class CMAES(Optimizer):
         # choose the best samples of the present iteration
         samples_of_this_iteration = self.history_samples_positions_and_function_values[self.iteration_number,0:self.number_of_samples_per_iteration]
         indices_best_samples      = np.argsort(-samples_of_this_iteration[:,self.number_of_dimensions],kind="stable")[0:self.number_of_selected_samples]
-        normalized_positions      = (samples_of_this_iteration[indices_best_samples,0:self.number_of_dimensions]-self.lower_limits)/(self.upper_limits-self.lower_limits)
+        normalized_positions      = self.search_space_manager.normalizePositions(samples_of_this_iteration[indices_best_samples,0:self.number_of_dimensions])
 
         # displacements from the mean, normalized by the step size
         displacements             = (normalized_positions-self.mean)/self.step_size

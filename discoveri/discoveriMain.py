@@ -24,6 +24,7 @@ import numpy as np
 import os,sys
 import time,json
 # import libraries from this software
+from .searchSpaceManagerClass import *
 from .optimizerClasses import *
 from .jobManagerClass import *
 from .outputManagerClass import *
@@ -66,9 +67,6 @@ class optimizationRun:
                 search_interval = [[np.min(positions[:,idim]),np.max(positions[:,idim])] for idim in range(0,positions.shape[1])]
             if (len(search_interval)!=positions.shape[1]):
                 raise ValueError("positions contains "+str(positions.shape[1])+" parameters, but search_interval contains "+str(len(search_interval))+" intervals.")
-            for idim in range(0,positions.shape[1]):
-                if ( np.any(positions[:,idim]<search_interval[idim][0]) or np.any(positions[:,idim]>search_interval[idim][1]) ):
-                    raise ValueError("some positions are outside search_interval in the dimension "+str(idim)+".")
             if (number_of_samples_per_iteration is None):
                 number_of_samples_per_iteration = len(positions)
             number_of_samples_per_iteration     = min(number_of_samples_per_iteration,len(positions))
@@ -84,16 +82,13 @@ class optimizationRun:
         if (search_interval is None):
             search_interval = [[0.,1.]]
 
-        # the number of dimensions is the number of intervals in search_interval
-        if (number_of_dimensions is None):
-            number_of_dimensions = len(search_interval)
-        if (number_of_dimensions != len(search_interval)):
-            raise ValueError("number_of_dimensions is "+str(number_of_dimensions)+", but search_interval contains "+str(len(search_interval))+" intervals.")
-        if ( (len(input_parameters_names)!=0) and (len(input_parameters_names)!=number_of_dimensions) ):
-            raise ValueError("input_parameters_names must contain a name for each of the "+str(number_of_dimensions)+" dimensions.")
-
-        if (len(input_parameters_names)==0):
-            input_parameters_names = ["dimension_"+str(idim) for idim in range(0,number_of_dimensions)]
+        # names and limits of the parameters to optimize
+        self.search_space_manager        = searchSpaceManager(search_interval,number_of_dimensions=number_of_dimensions,input_parameters_names=input_parameters_names)
+        input_parameters_names           = self.search_space_manager.input_parameters_names
+        if (optimization_method == "User-Defined Samples"):
+            positions_outside            = positions[self.search_space_manager.isInside(positions)==False]
+            if (len(positions_outside)>0):
+                raise ValueError("the position "+str(positions_outside[0].tolist())+" is outside search_interval.")
 
         # the function to optimize is the one provided by the user
         if (use_test_function is None):
@@ -178,33 +173,33 @@ class optimizationRun:
         if (self.optimization_method   == "Random Search"):
             # initialize a Random Search
             self.optimizer             = RandomSearch         (name=optimization_method,                                      \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
         elif (self.optimization_method == "User-Defined Samples"):
             # evaluate the function at the positions defined by the user
             self.optimizer             = UserDefinedSamples   (name=optimization_method,                                      \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
         elif (self.optimization_method == "Grid Search"):
             # initialize a Grid Search
             self.optimizer             = GridSearch           (name=optimization_method,                                      \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
         elif (self.optimization_method == "Bayesian Optimization"):
             # initialize a Bayesian Optimizer
             self.optimizer             = BayesianOptimization (name=optimization_method,                                      \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
         elif (self.optimization_method == "Particle Swarm Optimization"):
             # initialize a swarm of particles, "classic" version of the Particle Swarm Optimization
             self.optimizer             = ParticleSwarmOptimization(name=optimization_method,                                  \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
 
@@ -212,30 +207,30 @@ class optimizationRun:
             # initialize a swarm of particles, version of the Particle Swarm Optimization
             # where the hyperparameters of the swarm are automatically tuned during the optimization
             self.optimizer             = ParticleSwarmOptimization(name=optimization_method,                                  \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
         elif (self.optimization_method == "FST-PSO"):
             # initialize a swarm of particles, version of the Particle Swarm Optimization
             # where the hyperparameters of each particle are automatically tuned during the optimization
             self.optimizer             = ParticleSwarmOptimization(name=optimization_method,                                  \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
         elif (self.optimization_method == "Genetic Algorithm"):
             # initialize a Genetic Algorithm
             self.optimizer             = GeneticAlgorithm     (name=optimization_method,                                      \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
         elif (self.optimization_method == "CMA-ES"):
             # initialize a Covariance Matrix Adaptation Evolution Strategy
             self.optimizer             = CMAES                (name=optimization_method,                                      \
-                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, number_of_dimensions=number_of_dimensions,         \
-                                                              search_interval=search_interval, number_of_iterations=number_of_iterations, \
+                                                              number_of_samples_per_iteration=number_of_samples_per_iteration, \
+                                                              search_space_manager=self.search_space_manager, number_of_iterations=number_of_iterations, \
                                                               **kwargs )
 
         else:

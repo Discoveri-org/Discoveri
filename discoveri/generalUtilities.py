@@ -78,13 +78,6 @@ def evolutionary_state(f):
     else:
         raise ValueError("f must be in the interval [0, 1]") 
 
-# euclidean distance, where the coordinates are normalized by the size of the search interval
-def normalized_euclidean_distance(position1,position2,search_interval_size):
-    num_dimensions             = np.size(position1)
-    array_search_interval_size = np.asarray(search_interval_size)
-    return np.sqrt( np.sum( np.square( np.divide( (position1 - position2), array_search_interval_size) ) ) )
-
-
 # Compute the result of a prediction model (surrogate model)
 def predictFunctionValueWithSurrogateModel(model, input_position_array):
     # Catch any warning generated when making a prediction

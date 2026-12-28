@@ -10,6 +10,7 @@ path_discoveri = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0,path_discoveri)
 
 from discoveri import createOptimizationRun
+from discoveri.searchSpaceManagerClass import searchSpaceManager
 
 search_interval        = [[-5.,5.],[10.,20.]]
 input_parameters_names = ["x","y"]
@@ -39,6 +40,30 @@ def executeOptimizationRun(directory,optimization_method,number_of_samples_per_i
                                              number_of_iterations=number_of_iterations,**hyperparameters,**kwargs)
     optimization_run.execute()
     return optimization_run,pd.read_csv("optimization_history.csv")
+
+def test_search_space_manager():
+    search_space_manager = searchSpaceManager(search_interval)
+    assert search_space_manager.number_of_dimensions==2
+
+    # conversion between physical and normalized positions
+    positions            = np.array([[-5.,10.],[0.,12.5],[5.,20.]])
+    normalized_positions = np.array([[0.,0.],[0.5,0.25],[1.,1.]])
+    assert np.allclose(search_space_manager.normalizePositions(positions),normalized_positions)
+    assert np.allclose(search_space_manager.denormalizePositions(normalized_positions),positions)
+    assert np.isclose(search_space_manager.normalizedDistance(positions[0],positions[2]),np.sqrt(2.))
+
+    # positions inside and outside the search space
+    assert search_space_manager.isInside(np.array([[-5.,20.],[-6.,15.],[0.,21.]])).tolist()==[True,False,False]
+    assert search_space_manager.moveInside(np.array([-6.,15.])).tolist()==[-5.,15.]
+    for use_Halton_sequence in [True,False]:
+        random_positions = search_space_manager.drawRandomPositions(100,use_Halton_sequence=use_Halton_sequence)
+        assert random_positions.shape==(100,2)
+        assert search_space_manager.isInside(random_positions).all()
+
+@pytest.mark.parametrize("wrong_search_interval,parameters",[([[1.,0.]],{}),([[0.,np.inf]],{}),([[0.,1.]],{"number_of_dimensions":2}),([[0.,1.]],{"input_parameters_names":["x","y"]})])
+def test_wrong_search_space(wrong_search_interval,parameters):
+    with pytest.raises(ValueError):
+        searchSpaceManager(wrong_search_interval,**parameters)
 
 @pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",optimization_methods)
 def test_optimization_methods(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
