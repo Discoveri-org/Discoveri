@@ -6,3 +6,6 @@ build/
 
 # results of the optimization runs launched by the tutorials
 examples/tutorials/runs/
+
+# backup copies of the notebooks created by Jupyter
+.ipynb_checkpoints/
