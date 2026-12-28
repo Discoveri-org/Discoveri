@@ -51,6 +51,9 @@ class SwarmParticle(Sample):
         self.optimum_function_value = float('-inf')
 
 class Optimizer:
+    # False if the positions to explore do not depend on the previous results
+    uses_previous_results = True
+
     def __init__(self, name = "", number_of_samples_per_iteration = 1, search_space_manager = None, number_of_iterations = 1, **kwargs ):
         
         self.name                            = name                             # name of the optimizer
@@ -63,6 +66,8 @@ class Optimizer:
         self.optimum_function_value          = float('-inf')                    # maximum value found of the function to optimize, in all the the swarm
         self.samples                         = []                               # array containing the explored samples at the present iterations
         self.iteration_number                = 0                                # present iteration number 
+        self.worst_function_value            = float('inf')                     # minimum value found of the function to optimize
+        self.failed_samples                  = {}                               # for each sample of the present iteration, True if its evaluation failed
         self.use_multiple_swarms             = False                            # use or not multiple swarms if Particle Swarm Optimization or FST-PSO are used
         # history of the positions traveled by the particles
         # dimension 0 : iteration
@@ -119,6 +124,7 @@ class Optimizer:
         for sample in self.samples:
             sample.optimum_function_value = float('-inf')
 
+        self.worst_function_value      = previous_run.worst_function_value
         for iteration,samples_of_this_iteration in enumerate(previous_run.positions_and_function_values):
             self.history_samples_positions_and_function_values[iteration,0:len(samples_of_this_iteration),:] = samples_of_this_iteration
             is_inside                  = self.search_space_manager.isInside(samples_of_this_iteration[:,0:self.number_of_dimensions])
@@ -127,7 +133,7 @@ class Optimizer:
                 position               = samples_of_this_iteration[isample,0:self.number_of_dimensions]
                 function_value         = samples_of_this_iteration[isample,self.number_of_dimensions]
                 self.samples[index_sample].position[:] = position
-                if ( is_inside[isample] and (function_value>self.samples[index_sample].optimum_function_value) ):
+                if ( is_inside[isample] and (previous_run.failed_evaluations[iteration][isample]==False) and (function_value>self.samples[index_sample].optimum_function_value) ):
                     self.updateSampleOptimumFunctionValueAndOptimumPosition(index_sample,function_value,position)
 
         best_sample                    = max(self.samples,key=lambda sample:sample.optimum_function_value)
@@ -144,6 +150,11 @@ class Optimizer:
         pass
 
     def updateOptimumFunctionValueAndPosition(self):
+        # called when all the results of an iteration are available
+
+        # the failed evaluations have the worst function value found until now
+        self.worst_function_value    = replaceFailedFunctionValues(self.history_samples_positions_and_function_values[self.present_iteration,0:self.number_of_samples_per_iteration],self.worst_function_value)
+
         function_values_of_samples   = [sample.optimum_function_value for sample in self.samples]
         self.optimum_function_value  = max(function_values_of_samples)
         self.optimum_position        = self.samples[function_values_of_samples.index(self.optimum_function_value)].optimum_position
@@ -166,13 +177,18 @@ class Optimizer:
         # store position and function value in history
         isample        = evaluation.isample
         function_value = evaluation.function_value
+        self.present_iteration       = evaluation.iteration
+        self.failed_samples[isample] = (evaluation.status=="failed")
         self.updateSamplePositionAndFunctionHistory(evaluation.iteration,isample,function_value)
-        # update the optimum value found by the individual sample if necessary
+        # update the optimum value found by the individual sample if necessary.
+        # The function value of a failed evaluation is nan, thus this comparison is False
         sample         = self.samples[isample]
         if function_value>sample.optimum_function_value:
             self.updateSampleOptimumFunctionValueAndOptimumPosition(isample,function_value,sample.position[:])
 
 class RandomSearch(Optimizer):
+    uses_previous_results = False
+
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         self.checkHyperparameters(["use_Halton_sequence"])
@@ -218,6 +234,8 @@ class RandomSearch(Optimizer):
         self.random_positions          = self.search_space_manager.drawRandomPositions(self.total_sample_index+self.number_of_samples_per_iteration*number_of_remaining_iterations,seed_Halton_sequence=self.seed_Halton_sequence)
 
 class UserDefinedSamples(Optimizer):
+    uses_previous_results = False
+
     # the function is evaluated at the positions provided by the user, without optimizing it
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, positions, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
@@ -242,6 +260,8 @@ class UserDefinedSamples(Optimizer):
             self.samples[isample].position[:] = self.positions[index_first_sample+isample]
 
 class GridSearch(Optimizer):
+    uses_previous_results = False
+
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
             
@@ -553,7 +573,11 @@ class ParticleSwarmOptimization(Optimizer):
             particle.velocity[:]        = self.history_velocity[self.iteration_number,iparticle]
             # if the search interval changed, move to its boundary the particles that are outside
             particle.position[:]        = self.search_space_manager.moveInside(particle.position)
-            if (particle.optimum_function_value==float('-inf')):
+            if all([failed_evaluations[iparticle] for failed_evaluations in previous_run.failed_evaluations]):
+                # a particle without results uses its initial position as its best one
+                particle.optimum_position[:] = self.search_space_manager.moveInside(self.history_samples_positions_and_function_values[0,iparticle,0:self.number_of_dimensions])
+            elif (particle.optimum_function_value==float('-inf')):
+                # all its results are outside the search interval
                 particle.optimum_position[:] = particle.position
 
         history                         = self.history_samples_positions_and_function_values
@@ -904,11 +928,8 @@ class FSTPSO(ParticleSwarmOptimization):
         present_function_value      = min(-self.history_samples_positions_and_function_values[self.iteration_number,iparticle,self.number_of_dimensions],-self.worst_function_value)
         past_function_value         = min(-self.history_samples_positions_and_function_values[self.iteration_number-1,iparticle,self.number_of_dimensions],-self.worst_function_value)
 
-        if ( abs(self.optimum_function_value-self.worst_function_value) == 0 ):
-            print("ERROR: division by zero in Phi calculation.")
-            print(" This can only happen if the function value of all the particles at the first iteration is zero")
-            sys.exit()
-        else:
+        # if all the function values found until now are equal, there is no improvement
+        if (self.optimum_function_value!=self.worst_function_value):
             function_improvement_factor = (present_function_value-past_function_value)/abs(self.optimum_function_value-self.worst_function_value)
 
         return distance_factor*function_improvement_factor
@@ -961,11 +982,6 @@ class FSTPSO(ParticleSwarmOptimization):
 
         return w,c1,c2,L,U
 
-    def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
-        super().operationsAfterUpdateOfOptimumFunctionValueAndPosition()
-        # worst function value found until now, used to compute Phi
-        self.worst_function_value = np.amin(self.history_samples_positions_and_function_values[0:self.iteration_number+1,:,self.number_of_dimensions])
-
     def getHistoryOfQuantities(self):
         quantities          = super().getHistoryOfQuantities()
         quantities["Phi"]   = self.history_Phi  [0:self.number_of_adaptations]
@@ -981,7 +997,6 @@ class FSTPSO(ParticleSwarmOptimization):
         super().restoreStateFromPreviousRun(previous_run)
         for history_quantity,name in [(self.history_Phi,"Phi"),(self.history_delta,"delta"),(self.history_w,"w"),(self.history_c1,"c1"),(self.history_c2,"c2"),(self.history_L,"L"),(self.history_U,"U")]:
             history_quantity[0:self.number_of_adaptations] = previous_run.quantities[name][0:self.number_of_adaptations]
-        self.worst_function_value = np.amin(self.history_samples_positions_and_function_values[0:previous_run.number_of_iterations,:,self.number_of_dimensions])
 
 
 class BayesianOptimization(Optimizer):
@@ -1103,24 +1118,35 @@ class BayesianOptimization(Optimizer):
         previous_samples = np.vstack(previous_run.positions_and_function_values)
         self.X           = previous_samples[:,0:self.number_of_dimensions]/self.search_space_manager.search_interval_size
         self.y           = previous_samples[:,self.number_of_dimensions].reshape(-1,1)
+        self.failed      = np.concatenate(previous_run.failed_evaluations)
+        self.assignFunctionValuesOfFailedEvaluations()
         self.model.fit(self.X, self.y)
 
+    def assignFunctionValuesOfFailedEvaluations(self):
+        # In the surrogate model, a failed evaluation has the average of the function values found until now.
+        # Thus the same position is not chosen again, but the model is not distorted by a very low value.
+        # For the use of the average as a temporary value, see the Constant Liar method in the article of D. Ginsbourger et al. cited above
+        if (np.any(self.failed)==True):
+            self.y[self.failed] = np.average(self.y[self.failed==False])
+
     def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
-        # fit the regressor model to the data X,y 
-        # IMPORTANT: X is normalized
-        if self.iteration_number == 0: # if it is the first iteration
-            # fit to the initial observation
-            for isample in range(0,self.number_of_samples_per_iteration):
-                self.y[isample] = self.history_samples_positions_and_function_values[self.iteration_number,isample,self.number_of_dimensions]
-            self.model.fit(self.X, self.y)
-        else: # if it is one of the next iterations
-            # add the new samples to the dataset
-            for isample in range(0,self.number_of_samples_per_iteration):
-                self.X = np.vstack((self.X, self.samples[isample].position/self.search_space_manager.search_interval_size))
-                self.y = np.vstack((self.y, self.history_samples_positions_and_function_values[self.iteration_number,isample,self.number_of_dimensions]))
-            # fit to the whole dataset including the new observations
-            self.model.fit(self.X, self.y)
-            
+        # add the results of this iteration to the dataset. IMPORTANT: X is normalized
+        results_of_this_iteration = self.history_samples_positions_and_function_values[self.iteration_number,0:self.number_of_samples_per_iteration]
+        failed_samples            = np.array([self.failed_samples[isample] for isample in range(0,self.number_of_samples_per_iteration)])
+        if self.iteration_number == 0:
+            # the positions are already in X
+            self.y                = results_of_this_iteration[:,[self.number_of_dimensions]].copy()
+            self.failed           = failed_samples
+        else:
+            self.X                = np.vstack((self.X,results_of_this_iteration[:,0:self.number_of_dimensions]/self.search_space_manager.search_interval_size))
+            self.y                = np.vstack((self.y,results_of_this_iteration[:,[self.number_of_dimensions]]))
+            self.failed           = np.append(self.failed,failed_samples)
+
+        # fit the regressor model to the whole dataset
+        self.assignFunctionValuesOfFailedEvaluations()
+        self.model.fit(self.X, self.y)
+
+
 class GeneticAlgorithm(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)

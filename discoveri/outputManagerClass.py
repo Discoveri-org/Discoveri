@@ -19,6 +19,7 @@ class outputManager:
 
         self.starting_time                   = 0.
         self.number_of_evaluations           = 0
+        self.number_of_failed_evaluations    = 0
         # first iteration of this run and its first configuration, different from 0 after a restart
         self.first_iteration                 = 0
         self.first_configuration_id          = 0
@@ -52,6 +53,7 @@ class outputManager:
         self.first_iteration        = previous_run.number_of_iterations
         self.first_configuration_id = 1+max([int(row[0]) for row in previous_run.rows])
         self.number_of_evaluations  = len(previous_run.rows)
+        self.number_of_failed_evaluations = sum([row[-2]=="failed" for row in previous_run.rows])
 
         # find the best case, without the positions outside the search interval
         for row in previous_run.rows:
@@ -71,7 +73,7 @@ class outputManager:
             # the folders of the previous simulations are not copied: create symbolic links to them
             for row in self.previous_run.rows:
                 configuration_name   = getConfigurationName(int(row[0]))
-                previous_folder      = os.path.realpath(os.path.join(self.previous_run.directory,configuration_name))
+                previous_folder      = os.path.realpath(os.path.join(self.previous_run.directory,getNameOfLastAttempt(self.previous_run.directory,int(row[0]))))
                 os.symlink(os.path.relpath(previous_folder,os.path.realpath(self.starting_directory)),os.path.join(self.starting_directory,configuration_name))
             self.updateLinkToBestConfiguration()
 
@@ -115,9 +117,13 @@ class outputManager:
     def recordEvaluation(self,evaluation):
         # called after each evaluation of the function to optimize
         configuration_name = getConfigurationName(evaluation.configuration_id)
+        result             = "function_value = {:.6g}".format(evaluation.function_value)
+        if (evaluation.status=="failed"):
+            result         = "FAILED"
+            self.number_of_failed_evaluations += 1
 
         if self.isIterationToPrint(evaluation.iteration):
-            self.printLine("  "+self.elapsedTimeToPrint()+"   "+configuration_name+"   function_value = {:.6g}".format(evaluation.function_value))
+            self.printLine("  "+self.elapsedTimeToPrint()+"   "+configuration_name+"   "+result)
             if (self.print_samples_coordinates==True):
                 self.printCoordinates(evaluation.position,number_of_spaces=13)
                 self.printLine()
@@ -141,7 +147,7 @@ class outputManager:
         try:
             if os.path.islink(path_temporary_link):
                 os.remove(path_temporary_link)
-            os.symlink(getConfigurationName(self.best_configuration_id),path_temporary_link)
+            os.symlink(getNameOfLastAttempt(self.starting_directory,self.best_configuration_id),path_temporary_link)
             os.replace(path_temporary_link,path_link)
         except OSError as error:
             self.printLine("WARNING: the link best_configuration could not be updated ("+str(error)+").")
@@ -151,7 +157,7 @@ class outputManager:
         if (self.use_test_function==True):
             self.printQuantity("configuration",getConfigurationName(self.best_configuration_id),number_of_spaces=3)
         else:
-            self.printQuantity("folder",os.path.join(self.starting_directory,getConfigurationName(self.best_configuration_id)),number_of_spaces=3)
+            self.printQuantity("folder",os.path.join(self.starting_directory,getNameOfLastAttempt(self.starting_directory,self.best_configuration_id)),number_of_spaces=3)
         self.printCoordinates(self.best_position,number_of_spaces=3)
 
     def printEndOfIteration(self,iteration):
@@ -176,7 +182,10 @@ class outputManager:
         os.replace(name_temporary_file,self.name_optimizer_history_file)
 
     def end(self):
-        self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+str(self.number_of_evaluations)+" evaluations | "+self.elapsedTimeToPrint())
+        number_of_evaluations = str(self.number_of_evaluations)+" evaluations"
+        if (self.number_of_failed_evaluations>0):
+            number_of_evaluations += " ("+str(self.number_of_failed_evaluations)+" failed)"
+        self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+number_of_evaluations+" | "+self.elapsedTimeToPrint())
         if (self.best_position is not None):
             self.printLine(" Best case, found at iteration "+str(self.best_iteration+1))
             self.printBestCase()

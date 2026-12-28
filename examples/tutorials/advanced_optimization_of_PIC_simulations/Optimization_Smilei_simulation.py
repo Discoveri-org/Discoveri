@@ -36,6 +36,14 @@ maximum_number_of_simulations_in_parallel  = 1
 name_log_file_simulations                  = "smilei.log"
 # if this word appears in name_log_file_simulations, the simulation can be postprocessed
 word_marking_end_of_simulation_in_log_file = "END"
+# if this text appears in name_log_file_simulations, the simulation failed
+word_marking_error_in_log_file             = "[ERROR"
+# if the errors are written in a different file, e.g. on a cluster, write its name here
+name_error_file_simulations                = None
+# number of times that a failed simulation is launched again
+number_of_new_attempts_for_failed_simulation       = 1
+# a simulation that lasts longer, in seconds, is considered failed. None: no limit
+maximum_duration_of_simulation_before_failed_label = None
 
 # time in seconds to wait between the creation of the sample directories (and in case launching the simulations)
 # and the analysis yielding the value of the function for the samples.
@@ -60,7 +68,7 @@ path_second_submission_script              = path_submission_script
 #### Flag used to set if a numpy function or simulation results are optimized: 
 #### if True it optimizes (i.e. maximizes) a numpy function defined in test_function
 #### Otherwise, it will postprocess simulation results using the function defined in simulation_postprocessing_function
-#### In both cases it is absolutely necessary that the function to optimize gives a float, different from inf,-inf and from nan
+#### In both cases the function to optimize must give a float. If it gives inf, -inf or nan, the simulation is considered failed
 use_test_function                         = False
 
 #### import the simulation postprocessing function from a library
@@ -83,6 +91,10 @@ if __name__ == '__main__':
                                                command_to_launch_jobs                     = command_to_launch_jobs,                     \
                                                name_log_file_simulations                  = name_log_file_simulations,                  \
                                                word_marking_end_of_simulation_in_log_file = word_marking_end_of_simulation_in_log_file, \
+                                               word_marking_error_in_log_file             = word_marking_error_in_log_file,             \
+                                               name_error_file_simulations                = name_error_file_simulations,                \
+                                               number_of_new_attempts_for_failed_simulation       = number_of_new_attempts_for_failed_simulation, \
+                                               maximum_duration_of_simulation_before_failed_label = maximum_duration_of_simulation_before_failed_label, \
                                                path_executable                            = path_executable,                            \
                                                path_input_namelist                        = path_input_namelist,                        \
                                                name_input_namelist                        = name_input_namelist,                        \

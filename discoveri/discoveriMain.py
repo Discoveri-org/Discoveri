@@ -43,7 +43,9 @@ class optimizationRun:
                  number_of_iterations=None,time_to_wait_for_iteration_results = 1.,
                  input_parameters_names=[],use_test_function=None,test_function=None,simulation_postprocessing_function=None,iterations_between_outputs=1,random_seed=None,
                  iterations_between_prints=1,print_samples_coordinates=False,restart_from=None,restart_iteration=None,
-                 maximum_number_of_simulations_in_parallel=None,print_output=True,**kwargs):
+                 maximum_number_of_simulations_in_parallel=None,print_output=True,
+                 stop_if_a_simulation_fails=False,number_of_new_attempts_for_failed_simulation=0,
+                 word_marking_error_in_log_file=None,name_error_file_simulations=None,maximum_duration_of_simulation_before_failed_label=None,**kwargs):
 
         self.print_output                = print_output
         setPrintOutput(self.print_output)
@@ -155,6 +157,8 @@ class optimizationRun:
                                   command_to_launch_jobs = command_to_launch_jobs, \
                                   name_log_file_simulations = name_log_file_simulations, \
                                   word_marking_end_of_simulation_in_log_file = word_marking_end_of_simulation_in_log_file, \
+                                  word_marking_error_in_log_file = word_marking_error_in_log_file, \
+                                  name_error_file_simulations = name_error_file_simulations, \
                                   path_executable = path_executable, \
                                   path_input_namelist = path_input_namelist, \
                                   name_input_namelist = name_input_namelist, \
@@ -167,7 +171,12 @@ class optimizationRun:
                                   simulation_postprocessing_function = simulation_postprocessing_function, \
                                   job_manager = self.job_manager, \
                                   time_to_wait_for_iteration_results = time_to_wait_for_iteration_results, \
-                                  maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel )
+                                  maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel, \
+                                  number_of_new_attempts_for_failed_simulation = number_of_new_attempts_for_failed_simulation, \
+                                  maximum_duration_of_simulation_before_failed_label = maximum_duration_of_simulation_before_failed_label )
+        self.stop_if_a_simulation_fails      = stop_if_a_simulation_fails
+        self.number_of_consecutive_failures  = 0
+        self.all_the_evaluations_failed      = True # until the first evaluation that finishes
 
         if (self.optimization_method   == "Random Search"):
             # initialize a Random Search
@@ -251,6 +260,7 @@ class optimizationRun:
             self.output_manager.restartFromPreviousRun(self.previous_run,self.optimizer)
             self.config_id             = self.output_manager.first_configuration_id
             self.random_state_integers = list(self.previous_run.quantities["restart_random_state_integers"][0:self.previous_run.number_of_iterations])
+            self.all_the_evaluations_failed = np.isinf(self.previous_run.worst_function_value)
             self.random_state_floats   = list(self.previous_run.quantities["restart_random_state_floats"  ][0:self.previous_run.number_of_iterations])
 
     def getQuantitiesToSave(self):
@@ -296,6 +306,8 @@ class optimizationRun:
             for evaluation in self.evaluation_manager.performEvaluations(evaluations):
                 self.optimizer.receiveEvaluation(evaluation)
                 self.output_manager.recordEvaluation(evaluation)
+                self.updateNumberOfFailures(evaluation)
+            self.checkFailuresOfIteration(evaluations)
 
             # when all the results of the iteration are available, update the global optimum
             self.optimizer.updateOptimumFunctionValueAndPosition()
@@ -317,6 +329,27 @@ class optimizationRun:
         self.output_manager.writeOptimizerHistoryFile(self.getQuantitiesToSave())
 
         self.output_manager.end()
+
+    def updateNumberOfFailures(self,evaluation):
+        if (evaluation.status=="failed"):
+            self.number_of_consecutive_failures = self.number_of_consecutive_failures+1
+            if (self.stop_if_a_simulation_fails==True):
+                raise RuntimeError("the optimization run was stopped because an evaluation failed. Reason of the failure: "+evaluation.failure_reason+".")
+        else:
+            self.number_of_consecutive_failures = 0
+            self.all_the_evaluations_failed     = False
+
+    def checkFailuresOfIteration(self,evaluations):
+        # stop if all the evaluations of an iteration failed, because it is probably due to an error in the input files.
+        # If an iteration has less than 5 evaluations, wait until 5 consecutive failures
+        if any([evaluation.status!="failed" for evaluation in evaluations]):
+            return
+        failure_reason = evaluations[-1].failure_reason
+        if (self.number_of_consecutive_failures>=5):
+            raise RuntimeError("the last "+str(self.number_of_consecutive_failures)+" evaluations failed. Reason of the last failure: "+failure_reason+".")
+        # the optimizer needs at least a function value to choose the next positions
+        if ( self.optimizer.uses_previous_results and self.all_the_evaluations_failed ):
+            raise RuntimeError("all the evaluations until now failed. Reason of the last failure: "+failure_reason+".")
 
 def createOptimizationRun(*args,**kwargs):
     # the arguments are the same of the class optimizationRun

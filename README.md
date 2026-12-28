@@ -31,7 +31,7 @@ optimization_run.execute()
 - [Tutorials and examples](#tutorials-and-examples)
 - [Basic concepts](#basic-concepts)
 - [Optimization methods](#optimization-methods): [Grid Search](#grid-search), [Random Search](#random-search), [User-Defined Samples](#user-defined-samples), [Particle Swarm Optimization](#particle-swarm-optimization), [Adaptive Particle Swarm Optimization](#adaptive-particle-swarm-optimization), [FST-PSO](#fst-pso), [Genetic Algorithm](#genetic-algorithm), [CMA-ES](#cma-es), [Bayesian Optimization](#bayesian-optimization)
-- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [output](#output-on-the-screen-and-in-the-files)
+- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
 - [Output files](#output-files)
 - [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
 - [Postprocessing scripts](#postprocessing-scripts)
@@ -252,7 +252,7 @@ An input file imports the library with `from discoveri import createOptimization
 - `restart_from`, `restart_iteration` (string, integer, default: `None`): see [Restart from a previous optimization run](#restart-from-a-previous-optimization-run).
 
 ### Function to optimize
-Provide one of these two functions. The result must always be a real number, different from `nan`, `inf` and `-inf`.
+Provide one of these two functions. The result must be a real number. If it is `nan`, `inf` or `-inf`, the evaluation is considered [failed](#failed-simulations).
 
 - `test_function`: Python function of the position `X`.
 - `simulation_postprocessing_function`: function without arguments, called inside the folder of each simulation when it ends. It reads the results and returns the value to maximize, e.g. the average energy of the particles.
@@ -281,6 +281,27 @@ The namelist must be a Python file that uses this dictionary. If your simulation
 
 The best simulation found until now is always available through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
 
+### Failed simulations
+A simulation is considered failed if:
+- the command to launch it returns an error;
+- a text that marks an error appears in its log file, or in a separate file;
+- the postprocessing function stops with an error, or its result is `nan` or infinite;
+- it lasts longer than a given time.
+
+By default, a warning is printed and the optimization run continues. The folder of the failed simulation is kept. In `optimization_history.csv`, its `status` is `failed` and its function value is `nan`.
+
+**Effect on the optimizer.** At the end of the iteration, a failed simulation has the worst function value found until then, so that the optimizer moves away from its position. In Bayesian Optimization, it has instead the average of the function values found until then: a very low value would distort the surrogate model. A failed simulation is never the best one. Grid Search, Random Search and User-Defined Samples are not affected.
+
+- `word_marking_error_in_log_file` (default: `None`): text that appears only when a simulation fails. It is searched in the log file of the simulation.
+- `name_error_file_simulations` (default: `None`): name of the file where `word_marking_error_in_log_file` is searched, if the errors are not written in the log file, e.g. with `#SBATCH --error=...` in SLURM.
+- `maximum_duration_of_simulation_before_failed_label` (default: `None` (no limit)): maximum duration of a simulation, in seconds. It is measured from the creation of the log file, thus the time spent in the queue of a cluster is not included. The job is not killed by ``:Discoveri``. Without this limit, if a simulation stops without writing any message, the optimization run waits forever.
+- `number_of_new_attempts_for_failed_simulation` (default: `0`): number of times that a failed simulation is launched again, each time in a new folder, e.g. `Config_id_0000012_attempt_2`. It is useful if the failures are due to the computer or the cluster, and not to the values of the parameters, especially with Bayesian Optimization.
+- `stop_if_a_simulation_fails` (default: `False`): if `True`, the optimization run stops at the first failed simulation, after the new attempts.
+
+The optimization run always stops if all the simulations of an iteration fail, because there is probably an error in the input files. If an iteration has less than 5 simulations, it stops after 5 consecutive failures. It also stops if all the simulations of the first iteration fail and the method needs their results.
+
+These rules are also used with `test_function`, if its result is `nan` or infinite. If `test_function` stops with an error, the optimization run stops too.
+
 ### Output on the screen and in the files
 - `print_output` (default: `True`): if `False`, only the warnings and the errors are printed. The files with the results are always written. It is useful when a script launches many optimization runs, e.g. to compute an average.
 - `iterations_between_prints` (default: `1`): number of iterations between two prints. In a printed iteration, each function value is printed as soon as it is available, and the best case at the end. The last iteration is always printed.
@@ -291,12 +312,12 @@ The best simulation found until now is always available through the symbolic lin
 
 The results of an optimization run are written in `starting_directory`:
 - `optimization_history.csv`: a row for each evaluation of `f(X)`, added as soon as its result is available. The columns are:
-  - `configuration`: identification number of the evaluation. If simulations are used, their folder has the same number, e.g. `Config_id_0000012`;
+  - `configuration`: identification number of the evaluation. If simulations are used, their folder has the same number, e.g. `Config_id_0000012`. The folder of a new attempt has also its number, e.g. `Config_id_0000012_attempt_2`;
   - `iteration`: iteration number, starting from 1;
   - `sample`: index of the sample in the iteration, starting from 0;
   - a column for each element of `X`, with the names in `input_parameters_names`;
   - `function_value`: the value of `f(X)`;
-  - `status`: `finished` if the evaluation is completed;
+  - `status`: `finished`, or `failed` (see [Failed simulations](#failed-simulations));
   - `time_s`: time in seconds from the start of the optimization run.
 - `optimizer_history.npz`: it contains arrays, whose first dimension is the iteration. The arrays whose name begins with `restart_` are used only to [restart](#restart-from-a-previous-optimization-run) from this optimization run. The others are saved only by the variants of Particle Swarm Optimization and by `"CMA-ES"`. For the variants of Particle Swarm Optimization, the second dimension (if present) is the particle, and the arrays are: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`). For `"CMA-ES"`, the arrays describe the Gaussian distribution used to draw the samples of each iteration: `mean`, `step_size` (normalized by the size of the search interval) and `covariance_matrix` (which already includes the step size). The mean and the covariance matrix have the units of the elements of `X`.
 

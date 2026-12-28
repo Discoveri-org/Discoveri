@@ -3,7 +3,7 @@
 import os,csv,json
 import numpy as np
 
-from .generalUtilities import printMessage
+from .generalUtilities import printMessage,replaceFailedFunctionValues
 
 class previousRun:
     def __init__(self,directory="",restart_iteration=None):
@@ -56,6 +56,13 @@ class previousRun:
         for iteration in range(1,self.number_of_iterations+1):
             rows_of_this_iteration  = sorted([row for row in self.rows if int(row[index_iteration])==iteration],key=lambda row:int(row[index_sample]))
             self.positions_and_function_values.append(np.array([row[index_sample+1:index_function_value+1] for row in rows_of_this_iteration],dtype=float))
+
+        # as in the previous run, the failed evaluations have the worst function value found until their iteration
+        self.failed_evaluations     = []
+        self.worst_function_value   = float('inf')
+        for samples_of_this_iteration in self.positions_and_function_values:
+            self.failed_evaluations.append(np.isnan(samples_of_this_iteration[:,-1]))
+            self.worst_function_value = replaceFailedFunctionValues(samples_of_this_iteration,self.worst_function_value)
 
     def checkParameters(self,parameters):
         # check that the parameters of the new run are compatible with the previous results, print those that change

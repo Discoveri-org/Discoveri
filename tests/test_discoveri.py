@@ -279,7 +279,7 @@ def test_wrong_restart(tmp_path,parameters):
 def test_initial_directory_after_simulations(tmp_path):
     # after the optimization, or an error in the postprocessing, the present directory is the initial one
     def wrongPostprocessingFunction():
-        raise Interruption()
+        raise KeyboardInterrupt()
     prepareSimulationFiles(tmp_path)
     os.chdir(tmp_path)
     for name_directory,postprocessing_function in [("run_1",readResult),("run_2",wrongPostprocessingFunction)]:
@@ -292,7 +292,7 @@ def test_initial_directory_after_simulations(tmp_path):
         if (name_directory=="run_1"):
             optimization_run.execute()
         else:
-            with pytest.raises(Interruption):
+            with pytest.raises(KeyboardInterrupt):
                 optimization_run.execute()
         assert os.path.realpath(os.getcwd())==os.path.realpath(tmp_path)
 
@@ -334,6 +334,95 @@ def test_restart_with_simulations(tmp_path):
         assert os.path.isfile(os.path.join(name_directory,"result.txt"))
     best_configuration       = history.loc[history["function_value"].idxmax(),"configuration"]
     assert os.readlink("best_configuration")=="Config_id_"+str(best_configuration).zfill(7)
+
+def paraboloidWithFailures(position):
+    # approximately one evaluation out of four fails
+    if (int(1000.*abs(position[0]+position[1]))%4==0):
+        return float("nan")
+    return paraboloid(position)
+
+@pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",optimization_methods)
+def test_failed_evaluations(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
+    parameters               = {"optimization_method":optimization_method,"search_interval":search_interval,"input_parameters_names":input_parameters_names,
+                                "test_function":paraboloidWithFailures,"number_of_samples_per_iteration":number_of_samples_per_iteration,
+                                "number_of_iterations":number_of_iterations,"random_seed":4,**hyperparameters}
+    os.chdir(tmp_path)
+    optimization_run         = createOptimizationRun(starting_directory="run_1",**parameters)
+    optimization_run.execute()
+    history                  = pd.read_csv("run_1/optimization_history.csv")
+    failed                   = (history["status"]=="failed")
+    assert 0<failed.sum()<len(history)
+    assert (history["function_value"].isna()==failed).all()
+    assert np.isclose(optimization_run.optimizer.optimum_function_value,history["function_value"].max())
+
+    # the optimizer uses the worst function value found until each iteration
+    history_optimizer        = optimization_run.optimizer.history_samples_positions_and_function_values
+    for configuration in history.index[failed]:
+        iteration,isample    = history.loc[configuration,["iteration","sample"]].astype(int)
+        worst_function_value = history.loc[history["iteration"]<=iteration,"function_value"].min()
+        assert np.isclose(history_optimizer[iteration-1,isample,2],worst_function_value)
+
+    # the results are the same after a restart
+    optimization_run         = createOptimizationRun(starting_directory="run_2",restart_from="run_1",restart_iteration=4,**parameters)
+    optimization_run.execute()
+    assert pd.read_csv("run_2/optimization_history.csv")[columns_to_compare].equals(history[columns_to_compare])
+
+def test_stop_after_failures(tmp_path):
+    parameters               = {"search_interval":search_interval,"test_function":lambda position: float("nan")}
+    os.chdir(tmp_path)
+    # number of evaluations before stopping
+    for optimization_method,number_of_samples_per_iteration,stop_if_a_simulation_fails,number_of_evaluations in [("CMA-ES",6,False,6),("CMA-ES",6,True,1),
+                                                                                         ("Bayesian Optimization",1,False,1),("Random Search",1,False,5)]:
+        with pytest.raises(RuntimeError):
+            createOptimizationRun(optimization_method=optimization_method,number_of_samples_per_iteration=number_of_samples_per_iteration,number_of_iterations=10,
+                                  stop_if_a_simulation_fails=stop_if_a_simulation_fails,**parameters).execute()
+        assert len(pd.read_csv("optimization_history.csv"))==number_of_evaluations
+
+def test_failed_simulations(tmp_path,capsys):
+    # simulations that fail in different ways, depending on the value of x
+    namelist                 = """import os,sys,time
+# Configuration to simulate
+x = configuration['x']
+print("start",flush=True)
+if (x==1.): sys.exit("ERROR: the simulation diverged")
+if (x==2.): time.sleep(30)
+if (x==4. and "attempt" not in os.getcwd()): sys.exit("ERROR: problem of the cluster")
+if (x!=3.): open("result.txt","w").write(repr(x))
+print("END")
+"""
+    prepareSimulationFiles(tmp_path)
+    with open(tmp_path/"namelist.py","w") as file:
+        file.write(namelist)
+    os.chdir(tmp_path)
+    parameters               = {"optimization_method":"User-Defined Samples","input_parameters_names":["x"],"simulation_postprocessing_function":readResult,
+                                "command_to_launch_jobs":"sh launch.sh","path_submission_script":"launch.sh","path_input_namelist":"namelist.py",
+                                "name_input_namelist":"namelist.py","name_log_file_simulations":"simulation.log","word_marking_end_of_simulation_in_log_file":"END",
+                                "word_marking_error_in_log_file":"ERROR","maximum_duration_of_simulation_before_failed_label":6.,
+                                "time_to_wait_for_iteration_results":0.2}
+    createOptimizationRun(starting_directory="run_1",positions=[[0.],[1.],[2.],[3.],[4.]],number_of_new_attempts_for_failed_simulation=1,**parameters).execute()
+    output                   = capsys.readouterr().out
+    history                  = pd.read_csv("run_1/optimization_history.csv").sort_values("configuration")
+    assert list(history["status"])==["finished","failed","failed","failed","finished"]
+    assert np.array_equal(history["function_value"],[0.,np.nan,np.nan,np.nan,4.],equal_nan=True)
+    for failure_reason in ["contains 'ERROR'","did not finish in 6.0 s","FileNotFoundError"]:
+        assert output.count(failure_reason)==(3 if failure_reason=="contains 'ERROR'" else 2)
+
+    # the simulations that failed were launched again in a new folder
+    directories              = [name for name in os.listdir("run_1") if name.startswith("Config_id")]
+    assert len(directories)==9
+    assert os.readlink("run_1/best_configuration")=="Config_id_0000004_attempt_2"
+
+    # the errors can be written in a different file
+    with open(tmp_path/"launch.sh","w") as file:
+        file.write(sys.executable+" namelist.py > simulation.log 2> simulation.err &\n")
+    createOptimizationRun(starting_directory="run_3",positions=[[0.],[1.]],name_error_file_simulations="simulation.err",**parameters).execute()
+    assert "simulation.err contains 'ERROR'" in capsys.readouterr().out
+    assert sorted(pd.read_csv("run_3/optimization_history.csv")["status"])==["failed","finished"]
+
+    # the command to launch the simulation returns an error
+    parameters["command_to_launch_jobs"] = "exit 1"
+    with pytest.raises(RuntimeError):
+        createOptimizationRun(starting_directory="run_2",positions=[[0.]]*5,**parameters).execute()
 
 def runScript(path_script,directory):
     # run a script without opening the figures

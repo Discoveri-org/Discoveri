@@ -111,6 +111,19 @@ The namelist is structured to use the parameters defined in this dictionary at t
 
 Finally, the simulation is launched by executing the ``.sh`` file. The optimizer will periodically check if the log file of the launched simulation(s) ``smilei.log`` contains the word ``END``, which marks the end of the simulation. When this occurs, it will postprocess the simulation results using the provided postprocessing function, which will return the value of ``f`` associated to the parameter configuration explored by the simulation. When all the simulations for that optimization iteration are postprocessed, a new optimization iteration can start.
 
+## Failed simulations
+If a simulation fails, the optimization run prints a warning and continues. For an introduction, see [Tutorial 7](../07_launch_simulations.ipynb). In the file ``Optimization_Smilei_simulation.py``:
+- `word_marking_error_in_log_file = "[ERROR"`: ``Smilei`` writes this text when it stops with an error, e.g. for a mistake in the namelist. For another simulation code, find the corresponding text.
+- `number_of_new_attempts_for_failed_simulation = 1`: a failed simulation is launched again once. This is useful with Bayesian Optimization, because a failure due to the computer, and not to the parameters, could make the optimizer avoid a good region. The new attempt has its own folder, e.g. ``Config_id_0000012_attempt_2``.
+- `maximum_duration_of_simulation_before_failed_label = None`: there is no limit to the duration of a simulation. If a simulation is killed without writing any message, e.g. because it needs too much memory, the optimization run would wait forever. To avoid it, choose a time in seconds, larger than the duration of your slowest simulation.
+
+On a supercomputing cluster:
+- if the submission script writes the errors in a separate file, e.g. with ``#SBATCH --error=smilei.err`` for SLURM, use `name_error_file_simulations = "smilei.err"`;
+- choose `maximum_duration_of_simulation_before_failed_label` slightly longer than the maximum duration of the job. The time spent in the queue is not included, because the duration is measured from the creation of the log file;
+- ``:Discoveri`` does not kill the job of a simulation considered too long: ensure that it has a maximum duration.
+
+A simulation that ends correctly, but gives a bad electron beam, is not a failed simulation. In this case, the function in ``postprocessing_functions.py`` returns 0, i.e. a low value of `f`: the optimizer uses this information as any other result.
+
 ## Analysing the results of the optimization run
 
 The script ``postprocessing_scripts/readAndPlotOptimizationHistory.py``, when used in the folder containing the optimization outputs, will generate some figures to analyse the optimization process. Fig. 2 in particular shows the evolution of the best objective function value found during the optimization.

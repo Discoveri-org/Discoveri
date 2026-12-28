@@ -12,6 +12,8 @@ class jobManager:
                  command_to_launch_jobs                     = "",           \
                  name_log_file_simulations                  = "smilei.log", \
                  word_marking_end_of_simulation_in_log_file = "END",        \
+                 word_marking_error_in_log_file             = None,         \
+                 name_error_file_simulations                = None,         \
                  path_executable                            = "smilei",     \
                  path_input_namelist                        = "",           \
                  name_input_namelist                        = "",           \
@@ -24,6 +26,13 @@ class jobManager:
                  self.command_to_launch_jobs                     = command_to_launch_jobs
                  self.name_log_file_simulations                  = name_log_file_simulations
                  self.word_marking_end_of_simulation_in_log_file = word_marking_end_of_simulation_in_log_file
+                 self.word_marking_error_in_log_file             = word_marking_error_in_log_file
+                 # by default, the errors are written in the log file
+                 self.name_error_file_simulations                = name_error_file_simulations
+                 if (self.name_error_file_simulations is None):
+                     self.name_error_file_simulations            = self.name_log_file_simulations
+                 elif (self.word_marking_error_in_log_file is None):
+                     raise ValueError("name_error_file_simulations is provided, but word_marking_error_in_log_file is not.")
                  self.path_executable                            = path_executable
                  self.path_input_namelist                        = path_input_namelist
                  self.name_input_namelist                        = name_input_namelist
@@ -56,9 +65,9 @@ class jobManager:
             if ("# Configuration to simulate" not in file.read()):
                 raise ValueError("the namelist "+self.path_input_namelist+" must contain a line with '# Configuration to simulate'.")
 
-    def prepareOneSimulationDirectory(self,configuration_id,position):
+    def prepareOneSimulationDirectory(self,configuration_id,position,attempt):
         # create the directory of the simulation and copy its files
-        directory = os.path.join(self.starting_directory,getConfigurationName(configuration_id))
+        directory = os.path.join(self.starting_directory,getConfigurationName(configuration_id,attempt))
         os.makedirs(directory)
         os.chdir(directory)
         for path_file in [self.path_executable,self.path_submission_script,self.path_input_namelist,self.path_second_submission_script]:
@@ -68,14 +77,13 @@ class jobManager:
         self.writeConfigurationDictionaryInNamelist(self.generateConfigurationToWriteOnNamelist(position))
         return directory
 
-    def launchSimulation(self,configuration_id,position):
-        directory = self.prepareOneSimulationDirectory(configuration_id,position)
+    def launchSimulation(self,configuration_id,position,attempt=1):
+        # each new attempt has its own directory, because the job of the previous one could still be running
+        directory = self.prepareOneSimulationDirectory(configuration_id,position,attempt)
         exit_code = os.system(self.command_to_launch_jobs)
-        if (exit_code!=0):
-            print("WARNING: the command to launch the simulation in "+directory+" returned an error.",flush=True)
         # go back to the starting directory
         os.chdir(self.starting_directory)
-        return directory
+        return directory,exit_code
 
     def generateConfigurationToWriteOnNamelist(self,position):
         # line of the namelist with the dictionary of the parameters and their values
@@ -99,13 +107,24 @@ class jobManager:
                     newline = newline + "\n" + line_to_write_in_namelist + "\n"
                 namelist.write(newline)
 
-    def isSimulationFinished(self,directory):
-        # search in the log file of the simulation the word that marks its end
-        path_log_file = os.path.join(directory,self.name_log_file_simulations)
-        if (os.path.isfile(path_log_file)==False):
+    def isTextInFile(self,text,path_file):
+        if (os.path.isfile(path_file)==False):
             return False
-        with open(path_log_file,'r') as simulation_log_file:
-            for line in simulation_log_file:
-                if (self.word_marking_end_of_simulation_in_log_file in line):
+        # characters that cannot be read are ignored
+        with open(path_file,'r',errors="ignore") as file:
+            for line in file:
+                if (text in line):
                     return True
         return False
+
+    def getStatusOfSimulation(self,directory):
+        # search the words that mark an error or the end of the simulation
+        path_log_file   = os.path.join(directory,self.name_log_file_simulations)
+        path_error_file = os.path.join(directory,self.name_error_file_simulations)
+        if ( (self.word_marking_error_in_log_file is not None) and (self.isTextInFile(self.word_marking_error_in_log_file,path_error_file)==True) ):
+            return "failed"
+        if (os.path.isfile(path_log_file)==False):
+            return "waiting"
+        if (self.isTextInFile(self.word_marking_end_of_simulation_in_log_file,path_log_file)==True):
+            return "finished"
+        return "running"

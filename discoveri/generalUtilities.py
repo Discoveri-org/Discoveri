@@ -44,9 +44,31 @@ def printLogo():
     printMessage("                                                                                  ")
     
     
-def getConfigurationName(configuration_id):
-    # name of a configuration, and of its directory if the function to optimize is the result of a simulation
-    return "Config_id_"+str(configuration_id).zfill(7)
+def getConfigurationName(configuration_id,attempt=1):
+    # name of a configuration, and of its directory if the function to optimize is the result of a simulation.
+    # If a simulation failed and was launched again, the name of the new directory contains the number of the attempt
+    configuration_name = "Config_id_"+str(configuration_id).zfill(7)
+    if (attempt>1):
+        configuration_name = configuration_name+"_attempt_"+str(attempt)
+    return configuration_name
+
+def getNameOfLastAttempt(directory,configuration_id):
+    # name of the directory of the last attempt of a simulation, inside the directory of an optimization run
+    attempt = 1
+    while os.path.isdir(os.path.join(directory,getConfigurationName(configuration_id,attempt+1))):
+        attempt = attempt+1
+    return getConfigurationName(configuration_id,attempt)
+
+def replaceFailedFunctionValues(positions_and_function_values,worst_function_value):
+    # the last column contains the function values of an iteration, equal to nan for the failed evaluations.
+    # Assign to them the worst function value found until now, and give back this value.
+    # If all the evaluations until now failed, their function values remain nan
+    function_values             = positions_and_function_values[:,-1]
+    worst_function_value        = np.nanmin(np.append(function_values,worst_function_value))
+    if (worst_function_value<float("inf")):
+        failed                  = np.isnan(function_values)
+        function_values[failed] = worst_function_value
+    return worst_function_value
 
 
 def getStateOfRandomGenerators():

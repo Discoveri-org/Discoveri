@@ -16,10 +16,11 @@ The function `createOptimizationRun` creates an object of the class `optimizatio
 
 The optimizer, `evaluation_manager` and `output_manager` exchange objects of the class `functionEvaluation`, defined in `evaluationManagerClass.py`. Each of them is an evaluation of the function, and contains:
 - `position`: values of the parameters
-- `status`: `"waiting"`, `"running"` or `"finished"`
+- `status`: `"waiting"`, `"running"`, `"finished"` or `"failed"`
 - `function_value`: the result, when it is available
 - `configuration_id`, `iteration`, `isample`: number of the evaluation, its iteration and the index of its sample
-- `directory`: folder of the simulation, if any
+- `directory`, `attempt`: folder of the simulation, if any, and number of times that it was launched
+- `failure_reason`: explanation, if the evaluation failed
 
 The file `generalUtilities.py` contains functions used by more than one class.
 
@@ -29,7 +30,7 @@ When `optimization_run` is created, the optimizer already chooses the positions 
 1. **Choose the positions:** `optimizer.updateSamplesForExploration()`. This step is skipped at the first iteration.
 2. **Prepare the evaluations:** `optimizer.getEvaluationsToPerform(...)` gives a list with an evaluation for each sample.
 3. **Evaluate the function:** `evaluation_manager.performEvaluations(evaluations)` gives back each evaluation as soon as its result is available. Then, `optimizer.receiveEvaluation(evaluation)` stores the result, and `output_manager.recordEvaluation(evaluation)` writes it in `optimization_history.csv`.
-4. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
+4. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` assigns to the failed evaluations the worst function value found until then, and finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
 5. **Save the state:** `output_manager` writes `optimizer_history.npz`, which is necessary to restart. It also contains the state of the random number generators.
 
 ## The optimizers
@@ -48,6 +49,8 @@ All the optimizers are derived from the class `Optimizer`:
 - `history_samples_positions_and_function_values`: array with all the results. Its dimensions are the iteration, the sample, and the coordinates followed by the function value.
 - `optimum_position`, `optimum_function_value`: best result until now.
 - `iteration_number`: present iteration, starting from 0.
+- `failed_samples`: for each sample, `True` if its last evaluation failed. Usually a new optimizer does not need it, because the function values of the failed evaluations are already replaced.
+- `uses_previous_results`: `False` if the positions to explore do not depend on the results, as in Random Search.
 
 **Functions that a new optimizer must define**
 - `__init__`: reads the hyperparameters and creates the samples of the first iteration.
