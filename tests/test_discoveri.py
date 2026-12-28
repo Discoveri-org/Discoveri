@@ -316,8 +316,11 @@ def runScript(path_script,directory):
     result                   = subprocess.run([sys.executable,path_script],cwd=directory,env=environment,capture_output=True,text=True)
     assert result.returncode==0,result.stderr
 
-@pytest.mark.parametrize("path_example",sorted(glob.glob(path_discoveri+"/examples/input*.py")),ids=os.path.basename)
+@pytest.mark.parametrize("path_example",sorted(glob.glob(path_discoveri+"/examples/example_scripts/*.py")),ids=os.path.basename)
 def test_examples(tmp_path,path_example):
+    # this example restarts from the results of another one
+    if (os.path.basename(path_example)=="Bayesian_Optimization_with_restart.py"):
+        runScript(os.path.join(os.path.dirname(path_example),"Bayesian_Optimization.py"),tmp_path)
     runScript(path_example,tmp_path)
 
 @pytest.mark.parametrize("path_tutorial",sorted(glob.glob(path_discoveri+"/examples/tutorials/*.ipynb")),ids=os.path.basename)
