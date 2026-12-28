@@ -1,7 +1,7 @@
 ##### Purpose     : automatic tests, launched by GitHub at each push (see .github/workflows/tests.yml).
 #####               They can also be launched with the command: python3 -m pytest tests
 
-import os,sys,subprocess,glob,json
+import os,sys,subprocess,shutil,glob,json
 import numpy as np
 import pandas as pd
 import pytest
@@ -321,6 +321,9 @@ def test_tutorials(tmp_path,path_tutorial):
         cells                = json.load(file)["cells"]
     with open(tmp_path/"tutorial.py","w",encoding="utf-8") as file:
         file.write("\n".join("".join(cell["source"]) for cell in cells if cell["cell_type"]=="code"))
+    # files of the simulation launched by one of the tutorials
+    name_directory           = "electron_beam_simulation"
+    shutil.copytree(os.path.join(os.path.dirname(path_tutorial),name_directory),tmp_path/name_directory)
     runScript(tmp_path/"tutorial.py",tmp_path)
 
 @pytest.mark.parametrize("optimization_method,script",[("FST-PSO","readAndPlotFSTPSOHistoryHyperparameters.py"),

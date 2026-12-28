@@ -83,6 +83,7 @@ In both cases, the users must ensure that the function does not return `nan`,`-i
 - `simulation_postprocessing_function`: a real-valued function that returns the result of a postprocessing (defined by the users) of a simulation, e.g. the average energy of tracked particles of a Smilei simulation. ``:Discoveri`` will prepare the simulation directories, launch the simulations corresponding to the sampled `X` positions and postprocess the results. The users must ensure that the namelist of the used code can be modified to use the parameters in `X` as inputs. For more details, see the next section and the examples folder. 
 
 #### Job preparation and management  in a cluster 
+A step-by-step example that does not need a cluster is in the [tutorial on the simulations](examples/tutorials/07_launch_simulations.ipynb).
 
 The users must ensure that these parameters are coherent. e.g. the template job submission script must set the correct name for the simulation log files, etc.
 - `input_parameters_names` (list of `number_of_dimensions` strings): important to modify the namelist to launch simulations. Currently, ``:Discoveri`` assumes that a Python namelist is used by the code, where after a line containing `# Configuration to simulate` a line defining a dictionary `configuration` will be added by ``:Discoveri``, containing the names of the parameters to explore and their values. The namelist of the code must be prepared in order to use this dictionary.
