@@ -268,6 +268,15 @@ class optimizationRun:
         return quantities
 
     def execute(self):
+        # the simulations are launched and postprocessed inside their folders:
+        # at the end, or after an interruption, go back to the initial folder
+        initial_directory = os.getcwd()
+        try:
+            self.executeIterations()
+        finally:
+            os.chdir(initial_directory)
+
+    def executeIterations(self):
 
         # another optimization run could have been created with a different value
         setPrintOutput(self.print_output)

@@ -245,6 +245,26 @@ def test_wrong_restart(tmp_path,parameters):
     with pytest.raises((ValueError,FileNotFoundError)):
         createOptimizationRun(test_function=paraboloid,**{**default_parameters,**parameters})
 
+def test_initial_directory_after_simulations(tmp_path):
+    # after the optimization, or an error in the postprocessing, the present directory is the initial one
+    def wrongPostprocessingFunction():
+        raise Interruption()
+    prepareSimulationFiles(tmp_path)
+    os.chdir(tmp_path)
+    for name_directory,postprocessing_function in [("run_1",readResult),("run_2",wrongPostprocessingFunction)]:
+        optimization_run     = createOptimizationRun(starting_directory=name_directory,optimization_method="Random Search",search_interval=search_interval,
+                                                     input_parameters_names=input_parameters_names,number_of_samples_per_iteration=2,number_of_iterations=1,
+                                                     simulation_postprocessing_function=postprocessing_function,command_to_launch_jobs="sh launch.sh",
+                                                     name_log_file_simulations="simulation.log",word_marking_end_of_simulation_in_log_file="END",
+                                                     path_input_namelist="namelist.py",name_input_namelist="namelist.py",
+                                                     path_submission_script="launch.sh",time_to_wait_for_iteration_results=0.2)
+        if (name_directory=="run_1"):
+            optimization_run.execute()
+        else:
+            with pytest.raises(Interruption):
+                optimization_run.execute()
+        assert os.path.realpath(os.getcwd())==os.path.realpath(tmp_path)
+
 def test_maximum_number_of_simulations_in_parallel(tmp_path):
     parameters               = {"optimization_method":"Particle Swarm Optimization","search_interval":search_interval,
                                 "number_of_samples_per_iteration":5,"number_of_iterations":2,"random_seed":1}
