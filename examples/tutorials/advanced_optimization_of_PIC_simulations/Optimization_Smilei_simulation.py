@@ -16,8 +16,11 @@ search_interval                            = [[20,100],[15,25]]
 
 #### Optimization parameters
 
-number_of_iterations                       = 20 
+number_of_iterations                       = 16
 number_of_samples_per_iteration            = 1
+# number of samples of the first iteration, with random parameters.
+# The total number of simulations is 5+15 = 20
+number_of_initial_random_samples           = 5
 
 #### Diagnostic and output dump periodicity
 iterations_between_outputs                 = 1
@@ -26,7 +29,9 @@ iterations_between_outputs                 = 1
 
 ### Commands and parameters to launch and check simulation jobs
 # command to submit job to the system (e.g. SLURM, Condor)
-command_to_launch_jobs                     = "source launch_Smilei_simulation.sh"
+command_to_launch_jobs                     = "bash launch_Smilei_simulation.sh"
+# maximum number of simulations running at the same time
+maximum_number_of_simulations_in_parallel  = 1
 # name of the file where the word marking the end of the simulation can be found
 name_log_file_simulations                  = "smilei.log"
 # if this word appears in name_log_file_simulations, the simulation can be postprocessed
@@ -92,11 +97,13 @@ if __name__ == '__main__':
                                                search_interval                            = search_interval,                            \
                                                number_of_iterations                       = number_of_iterations,                       \
                                                time_to_wait_for_iteration_results         = time_to_wait_for_iteration_results,         \
+                                               maximum_number_of_simulations_in_parallel  = maximum_number_of_simulations_in_parallel,  \
                                                input_parameters_names                     = input_parameters_names,                     \
                                                use_test_function                          = use_test_function,                          \
                                                test_function                              = None,                                       \
                                                simulation_postprocessing_function         = simulation_postprocessing_function,         \
                                                iterations_between_outputs                 = iterations_between_outputs,                 \
+                                               number_of_initial_random_samples           = number_of_initial_random_samples,           \
                                                nu = 1.5, xi=0.,length_scale = np.array([1.e-1,1.e-1]) )
     # execute optimization run
     optimization_run.execute()

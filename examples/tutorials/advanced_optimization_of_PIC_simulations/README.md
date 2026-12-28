@@ -1,4 +1,11 @@
-# Optimization of Particle in Cell simulations
+# Advanced tutorial: optimization of Particle in Cell simulations
+
+[Index of the tutorials](../README.md)
+
+We suggest to complete these tutorials before this one:
+- [Tutorial 5](../05_bayesian_optimization.ipynb), which introduces Bayesian Optimization, the method used here;
+- [Tutorial 7](../07_launch_simulations.ipynb), which explains step by step how ``:Discoveri`` launches simulations, with a simulation that lasts less than one second.
+
 
 This example shows how to perform an optimization with a Particle in Cell (PIC) 
 code on a multi-cpu laptop, workstation, or a supercomputing cluster.
@@ -22,7 +29,7 @@ recommended to test it on a workstation.
 The following will assume that the machine is a multi-cpu laptop or workstation with a Linux-like operating system.
 
 Note that the PIC simulation folders created during the optimization will take 
-about 0.5 GB of space. The current configuration ensures that each simulation will take a few minutes on one cpu (20 simulations in total) and that only one simulation will be running at a given time if the optimization run is not restarted. In the latter case, ensure to kill the previously launched simulations.
+about 0.5 GB of space. The current configuration ensures that each simulation will take a few minutes on one cpu (20 simulations in total) and that only one simulation will be running at a given time, because `maximum_number_of_simulations_in_parallel = 1`. If you interrupt the optimization run and launch it again, ensure to kill the previously launched simulations.
 
 Instructions:
 - Download the optimization library ``:Discoveri``.
@@ -85,9 +92,9 @@ field amplitudes and increasing the final energy spread, or reducing its energy 
 </p>
 
 ## The optimization process
-In the current configuration in the file ``Optimization_Smilei_simulation.py``, the chosen derivative-free optimization method is Bayesian Optimization (for an introduction, see https://machinelearningmastery.com/what-is-bayesian-optimization/). 
+In the current configuration in the file ``Optimization_Smilei_simulation.py``, the chosen derivative-free optimization method is Bayesian Optimization (for an introduction, see [Tutorial 5](../05_bayesian_optimization.ipynb) or https://machinelearningmastery.com/what-is-bayesian-optimization/).
 
-In this file, the search space for the parameters to optimize is specified, as well as how many optimization iterations (currently 20) and how many PIC simulations per iteration (currently 1) are run to optimize `f`.
+In this file, the search space for the parameters to optimize is specified, as well as how many optimization iterations (currently 16) and how many PIC simulations per iteration are run to optimize `f`. The first iteration has 5 simulations (`number_of_initial_random_samples`), with parameters distributed in the search space, to have enough data to build the first surrogate model. Each of the next iterations has 1 simulation, whose parameters are chosen with the model. The total number of simulations is 5+15 = 20.
 
 The paths for ``Smilei``, the input namelist and the script to launch simulations are provided as well.
 Finally, an implementation of the function `f` to maximize is provided in the script ``postprocessing_functions.py``.
@@ -112,7 +119,7 @@ The script ``postprocessing_scripts/readAndPlotOptimizationHistory.py``, when us
 <p align="center">
   <figure>
     <img src="images/Optimization_progress.png" alt="Optimization progress" width="600">
-    <figcaption>Figure 2: Example of evolution of the objective function to maximise, as function of the number of function evaluations. The big markers correspond to the value of the objective function at that function evaluation. The line represents the best value found so far, showing the progress of the optimization process. Given the non-deterministic nature of Bayesian Optimization, running again the optimization process will likely yield a slightly different curve.  </figcaption>
+    <figcaption>Figure 2: Example of evolution of the objective function to maximise, as function of the number of function evaluations. The big markers correspond to the value of the objective function at that function evaluation. The line represents the best value found so far, showing the progress of the optimization process. This figure was obtained with 1 initial sample and 20 iterations. Given the non-deterministic nature of Bayesian Optimization, running again the optimization process will likely yield a slightly different curve.  </figcaption>
   </figure>
 </p>
 
@@ -121,7 +128,7 @@ In the file `postprocessing_function` the function `Plot_energy_spectrum` (which
 <p align="center">
   <figure>
     <img src="images/Energy_spectra.png" alt="Optimization progress" width="600">
-    <figcaption>Figure 3: Energy spectra and objective function value corresponding to the first and best simulation run during the optimization process. Given the non-deterministic nature of Bayesian Optimization, running again the optimization process will likely yield different curves.  </figcaption>
+    <figcaption>Figure 3: Energy spectra and objective function value corresponding to the first and best simulation run during the optimization process of Fig. 2. Given the non-deterministic nature of Bayesian Optimization, running again the optimization process will likely yield different curves.  </figcaption>
   </figure>
 </p>
 

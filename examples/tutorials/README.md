@@ -11,3 +11,10 @@ These Jupyter notebooks introduce the optimization methods available in ``:Disco
 | 5 | [Bayesian Optimization](05_bayesian_optimization.ipynb) | how a model of the function is used to choose each evaluation, how to visualize the model in one and two dimensions, and when this method is the best choice |
 | 6 | [Restart an optimization](06_restart.ipynb) | how to continue an optimization that was interrupted, how to go back to a chosen iteration and continue with different parameters, and what can be changed |
 | 7 | [Launch simulations on your computer](07_launch_simulations.ipynb) | how to optimize the result of a simulation, how to launch several simulations at the same time without overloading your computer, how to focus an electron beam with three magnets, and what to change to use a cluster |
+
+## Advanced tutorials
+These tutorials need other programs, and more time or a cluster. They are not notebooks: each one has its own page with the instructions.
+
+| Tutorial | What you will learn |
+|---|---|
+| [Optimization of Particle in Cell simulations](advanced_optimization_of_PIC_simulations/README.md) | how to optimize the charge and the energy spectrum of an electron beam accelerated by a laser wakefield, with the code Smilei, on a workstation or on a cluster. We suggest to complete Tutorials 5 and 7 first |
