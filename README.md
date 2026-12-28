@@ -6,25 +6,34 @@
 
 ``:Discoveri`` is a Python code to optimize/maximize a function with derivative-free methods. This function can be a `numpy` function or the result of a postprocessing function of simulations on a cluster. In both cases the user can define the function to optimize. In the latter case, ``:Discoveri`` prepares and launches automatically the simulations that sample the function to optimize. At the moment, the following optimization methods are implemented: `"Grid Search"`, `"Random Search"`,`"Bayesian Optimization"`, `"Particle Swarm Optimization"` (and its variants called `"Adaptive Particle Swarm Optimization"`, `"FST-PSO"`), `"Genetic Algorithm"`, `"CMA-ES"`.
 
-### Python libraries used
-- `numpy`
-- `matplotlib`
-- `scipy`
-- `sklearn`
-- `pandas`
-- `seaborn`
-- `os`
-- `sys`
-- `time`
-- `math`
-- `random`
-- `datetime`
+### Installation
+``:Discoveri`` needs Python 3.10 or a more recent version. To download it, with its examples and tutorials, and install it:
+```
+git clone https://github.com/Discoveri-org/Discoveri.git
+cd Discoveri
+python3 -m pip install -e .
+```
+The required libraries (`numpy`, `scipy`, `scikit-learn`, `matplotlib`, `pandas`) are installed automatically.
+With the option `-e`, the changes to the files in this folder, e.g. after a `git pull`, are used without installing ``:Discoveri`` again.
 
+If you do not need the examples, the tutorials and the scripts in the folder `postprocessing_scripts`, only this command is necessary:
+```
+python3 -m pip install git+https://github.com/Discoveri-org/Discoveri.git
+```
+
+To open the tutorials, which are Jupyter notebooks, from the ``Discoveri`` folder:
+```
+python3 -m pip install -e ".[tutorials]"
+cd examples/tutorials
+python3 -m notebook
+```
+
+The script `postprocessing_scripts/extractAllData.py` also needs the library `seaborn`.
 If ``Discoveri`` is used to optimize the result of ``Smilei`` simulations, then also the postprocessing library `happi` will be necessary.
 
 ### Automatic tests
 The tests in the folder `tests` are launched automatically by GitHub at each push and for each pull request, as defined in `.github/workflows/tests.yml`.
-They can also be launched with the command `python3 -m pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, and do not need ``Smilei``.
+They can also be launched with the command `python3 -m pytest tests` from the ``Discoveri`` folder. They need the library `pytest`, which is installed with `python3 -m pip install -e ".[tests]"`, and do not need ``Smilei``.
 
 ### Contributors
 Francesco Massimo (LPGP, CNRS, Université Paris Saclay) started the repository, 
@@ -41,7 +50,7 @@ Once an optimization run of ``Discoveri`` is launched, at each of the `number_of
 
 ### Input file for ``:Discoveri``
 
-An input file for ``:Discoveri`` needs to import the library, and set the general optimization parameters, e.g. `number_of_iterations`, the `search_interval`, etc. If you use ``:Discoveri`` to optimize the result of simulations, you will need to provide the paths of your executable, the command to launch jobs on your cluster etc., i.e. all the information needed to prepare, launch and postprocess the simulation jobs.
+An input file for ``:Discoveri`` needs to import the library with `from discoveri import createOptimizationRun`, and set the general optimization parameters, e.g. `number_of_iterations`, the `search_interval`, etc. If you use ``:Discoveri`` to optimize the result of simulations, you will need to provide the paths of your executable, the command to launch jobs on your cluster etc., i.e. all the information needed to prepare, launch and postprocess the simulation jobs.
 
 Afterwards, an `optimizationRun` object is initialized. The method `execute()` of this object will perform the optimization. Optionally, at the end of the run you can easily dump all the optimization run data in a `pickle` file.
 

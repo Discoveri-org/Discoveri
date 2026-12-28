@@ -2,7 +2,7 @@ import happi
 import math
 import numpy as np
 import scipy.constants
-from toolsBunchParameters import *
+from .toolsBunchParameters import *
 
 
 ########## Constants

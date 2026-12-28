@@ -21,7 +21,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install the libraries
-        run: python -m pip install numpy scipy scikit-learn matplotlib pandas pytest
+      - name: Install Discoveri
+        run: python -m pip install ".[tests]"
+      - name: Import the installed library from another folder
+        run: python -c "from discoveri import createOptimizationRun"
+        working-directory: /tmp
       - name: Launch the tests
         run: python -m pytest tests

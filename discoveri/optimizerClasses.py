@@ -11,10 +11,10 @@ from scipy.stats import qmc
 import math
 
 # this import is needed for Adaptive Particle Swarm Optimization
-from generalUtilities import *
+from .generalUtilities import *
 
 # this import is needed for the FST Particle Swarm Optimization
-from FuzzyLogicUtilitiesForFSTPSO import *
+from .FuzzyLogicUtilitiesForFSTPSO import *
 
 # these imports are necessary for the Bayesian Optimization
 import warnings

@@ -3,7 +3,7 @@
 import os,csv,json
 import numpy as np
 
-from generalUtilities import printMessage
+from .generalUtilities import printMessage
 
 class previousRun:
     def __init__(self,directory="",restart_iteration=None):

@@ -3,9 +3,8 @@
 
 import os,sys,time,shutil
 
-from optimizerClasses import *
-#from toolsSmileiAnalysis import *
-from generalUtilities import *
+from .optimizerClasses import *
+from .generalUtilities import *
 
 class jobManager:
     def __init__(self, \

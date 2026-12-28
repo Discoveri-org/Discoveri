@@ -3,7 +3,7 @@
 import os,time,csv
 import numpy as np
 
-from generalUtilities import *
+from .generalUtilities import *
 
 class outputManager:
     def __init__(self,starting_directory="",input_parameters_names=[],number_of_iterations=1,number_of_samples_per_iteration=1,\
