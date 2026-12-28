@@ -56,14 +56,14 @@ def get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent():
     E_MeV           = np.sqrt(1. + p_bunch**2) * electron_mass_MeV
 
     # Total charge
-    Q               = abs(np.sum(charge_bunch_pC));print(np.size(Q)); print("Q =", Q, "pC")
+    Q               = abs(np.sum(charge_bunch_pC));print(np.size(Q)); print("\nQ =", Q, "pC")
 
     # Median energy
     median_Energy   = weighted_median(E_MeV, weights=charge_bunch_pC); print("Median Energy =", median_Energy, "MeV")
     
     # MAD energy
     Energy_deviation = E_MeV - median_Energy
-    MAD_Energy = weighted_median(np.abs(Energy_deviation), weights=charge_bunch_pC); print("MAD Energy =", MAD_Energy, "MeV")
+    MAD_Energy = weighted_median(np.abs(Energy_deviation), weights=charge_bunch_pC); print("MAD Energy =", MAD_Energy, "MeV\n")
     
     # Energy spread
     Energy_spread_percent = (MAD_Energy) / (median_Energy + 1e-15) * 100.0
