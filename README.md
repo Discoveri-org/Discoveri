@@ -31,7 +31,7 @@ optimization_run.execute()
 - [Tutorials and examples](#tutorials-and-examples)
 - [Basic concepts](#basic-concepts)
 - [Optimization methods](#optimization-methods): [Grid Search](#grid-search), [Random Search](#random-search), [User-Defined Samples](#user-defined-samples), [Particle Swarm Optimization](#particle-swarm-optimization), [Adaptive Particle Swarm Optimization](#adaptive-particle-swarm-optimization), [FST-PSO](#fst-pso), [Genetic Algorithm](#genetic-algorithm), [CMA-ES](#cma-es), [Bayesian Optimization](#bayesian-optimization)
-- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [several simulations for each sample](#several-simulations-for-each-sample), [discrete inputs](#discrete-inputs), [identical samples](#identical-samples), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
+- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [deleting the large files](#deleting-the-large-files), [several simulations for each sample](#several-simulations-for-each-sample), [discrete inputs](#discrete-inputs), [identical samples](#identical-samples), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
 - [Output files](#output-files)
 - [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
 - [Postprocessing scripts](#postprocessing-scripts)
@@ -287,6 +287,21 @@ The folder of the best simulation found until now is written in the file `best_s
 best_sample = pandas.read_csv("best_sample.csv").iloc[0]
 S           = happi.Open(best_sample["folder"])
 ```
+
+### Deleting the large files
+The simulations of an optimization can occupy much space on the disk, although often only the best ones are needed at the end. The large files of the others can be deleted while the optimization runs:
+```python
+files_to_delete_after_postprocessing        = ["*.h5"]
+number_of_best_samples_kept_with_all_files  = 3
+number_of_worst_samples_kept_with_all_files = 2
+```
+After the postprocessing of each sample, only the 3 best and the 2 worst samples found until then keep their `.h5` files. **The deleted files cannot be recovered**: ensure that the postprocessing function already computes all the quantities that you need.
+
+- `files_to_delete_after_postprocessing` (default: `None`, i.e. no file is deleted): list of the names of the files to delete in the folders of the simulations. `*` replaces any text. For the files in a subfolder, write e.g. `"checkpoints/*.h5"`.
+- `number_of_best_samples_kept_with_all_files` (default: `1`): number of samples with the highest function values that keep all their files.
+- `number_of_worst_samples_kept_with_all_files` (default: `0`): number of samples with the lowest function values that keep all their files, e.g. to compare them with the best ones.
+
+The namelist, the log file and the file with the errors are never deleted. The failed simulations keep all their files, to look for the reason of the failure, and are not counted among the worst ones. After a restart, the samples of the previous run are considered too, but their files are never deleted. With [several simulations for each sample](#several-simulations-for-each-sample), all the simulations of a sample keep, or lose, their files together.
 
 ### Several simulations for each sample
 Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters. A step-by-step example, with a Python function, is in the [tutorial on several simulations for each sample](examples/tutorials/09_several_simulations_for_each_sample.ipynb). The parameters to use are:

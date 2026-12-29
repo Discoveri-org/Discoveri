@@ -124,6 +124,13 @@ On a supercomputing cluster:
 
 A simulation that ends correctly, but gives a bad electron beam, is not a failed simulation. In this case, the function in ``postprocessing_functions.py`` returns 0, i.e. a low value of `f`: the optimizer uses this information as any other result.
 
+## Saving space on the disk
+Realistic PIC simulations can produce many GB of data. If you need the complete results only of some simulations, use in the file ``Optimization_Smilei_simulation.py`` e.g.:
+- `files_to_delete_after_postprocessing = ["*.h5"]`: after the postprocessing of each simulation, its `.h5` files, i.e. the outputs of ``Smilei``, are deleted;
+- `number_of_best_samples_kept_with_all_files = 3`, `number_of_worst_samples_kept_with_all_files = 2`: the 3 best and the 2 worst simulations found until then keep all their files, e.g. to compare them.
+
+By default no file is deleted, because the deleted files cannot be recovered. The function values and the parameters of all the simulations always remain in ``optimization_history.csv``.
+
 ## Analysing the results of the optimization run
 
 The script ``postprocessing_scripts/readAndPlotOptimizationHistory.py``, when used in the folder containing the optimization outputs, will generate some figures to analyse the optimization process. Fig. 2 in particular shows the evolution of the best objective function value found during the optimization.

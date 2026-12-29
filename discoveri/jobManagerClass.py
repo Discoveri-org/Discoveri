@@ -1,7 +1,7 @@
 ##### Author      : Francesco Massimo (Laboratoire de Physique des Gaz et des Plasmas, CNRS)
-##### Purpose     : definition of the class that prepares, launches and checks the simulations
+##### Purpose     : definition of the class that prepares, launches and checks the simulations, and deletes their large files
 
-import os,shutil
+import os,shutil,glob
 import numpy as np
 
 from .generalUtilities import getConfigurationName,getCaseName
@@ -20,7 +20,10 @@ class jobManager:
                  name_input_namelist                        = "",           \
                  path_submission_script                     = "",           \
                  path_second_submission_script              = "",           \
-                 input_parameters_names                     = []            ):
+                 input_parameters_names                     = [],           \
+                 files_to_delete_after_postprocessing        = None,        \
+                 number_of_best_samples_kept_with_all_files  = 1,           \
+                 number_of_worst_samples_kept_with_all_files = 0            ):
 
                  self.home_directory                             = home_directory
                  self.starting_directory                         = starting_directory
@@ -41,6 +44,16 @@ class jobManager:
                  self.path_second_submission_script              = path_second_submission_script
                  self.input_parameters_names                     = input_parameters_names
 
+                 for number_of_samples in [number_of_best_samples_kept_with_all_files,number_of_worst_samples_kept_with_all_files]:
+                     if ( (number_of_samples<0) or (int(number_of_samples)!=number_of_samples) ):
+                         raise ValueError("number_of_best_samples_kept_with_all_files and number_of_worst_samples_kept_with_all_files must be integers equal to 0 or larger.")
+                 self.files_to_delete_after_postprocessing        = self.readFilesToDelete(files_to_delete_after_postprocessing)
+                 self.number_of_best_samples_kept_with_all_files  = int(number_of_best_samples_kept_with_all_files)
+                 self.number_of_worst_samples_kept_with_all_files = int(number_of_worst_samples_kept_with_all_files)
+                 # samples whose files are not deleted, from the best to the worst.
+                 # Each element contains the function value and the directories of the simulations of a sample
+                 self.samples_kept_with_all_files                 = []
+
                  # use absolute paths, because the simulations are prepared from their own directory
                  self.path_executable                            = self.absolutePath(self.path_executable)
                  self.path_input_namelist                        = self.absolutePath(self.path_input_namelist)
@@ -53,6 +66,43 @@ class jobManager:
         if (path_file=="") or (path_file==None):
             return ""
         return os.path.abspath(path_file)
+
+    def readFilesToDelete(self,files_to_delete):
+        # names, or patterns, of the files to delete. They must be inside the directory of a simulation
+        if (files_to_delete is None):
+            return []
+        if isinstance(files_to_delete,str):
+            files_to_delete = [files_to_delete]
+        for pattern in files_to_delete:
+            if ( (isinstance(pattern,str)==False) or (pattern=="") or os.path.isabs(pattern) or (".." in pattern.replace("\\","/").split("/")) ):
+                raise ValueError("files_to_delete_after_postprocessing must contain names of files inside the folder of a simulation, e.g. ['*.h5'].")
+        return list(files_to_delete)
+
+    def updateSamplesKeptWithAllFiles(self,function_value,directories):
+        # called after the postprocessing of each sample. Only the best and the worst samples until now keep all their files:
+        # if there are too many samples, delete the files of the one that is not among them any more
+        if (len(self.files_to_delete_after_postprocessing)==0):
+            return
+        # with the same function value, the oldest sample is considered the best one
+        index_sample = sum([function_value<=other_function_value for other_function_value,_ in self.samples_kept_with_all_files])
+        self.samples_kept_with_all_files.insert(index_sample,(function_value,directories))
+        if (len(self.samples_kept_with_all_files)>self.number_of_best_samples_kept_with_all_files+self.number_of_worst_samples_kept_with_all_files):
+            _,directories_to_clean = self.samples_kept_with_all_files.pop(self.number_of_best_samples_kept_with_all_files)
+            for directory in directories_to_clean:
+                self.deleteFiles(directory)
+
+    def deleteFiles(self,directory):
+        # the namelist and the files with the messages of the simulation are never deleted
+        protected_files = [os.path.normpath(name) for name in [self.name_input_namelist,self.name_log_file_simulations,self.name_error_file_simulations]]
+        for pattern in self.files_to_delete_after_postprocessing:
+            for name in glob.glob(pattern,root_dir=directory,recursive=True):
+                path_file = os.path.join(directory,name)
+                if ( (os.path.normpath(name) in protected_files) or os.path.isdir(path_file) ):
+                    continue
+                try:
+                    os.remove(path_file)
+                except OSError as error:
+                    print("WARNING: "+path_file+" could not be deleted ("+str(error)+").",flush=True)
 
     def checkFilesNeededBySimulations(self):
         # check before launching any simulation that all the files to copy in the simulation directories exist

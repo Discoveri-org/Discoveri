@@ -47,7 +47,8 @@ class optimizationRun:
                  stop_if_a_simulation_fails=False,number_of_new_attempts_for_failed_simulation=0,
                  word_marking_error_in_log_file=None,name_error_file_simulations=None,maximum_duration_of_simulation_before_failed_label=None,
                  cases_for_each_sample=None,case_postprocessing_function=None,postprocessing_function_combining_multiple_cases=None,
-                 reuse_results_of_identical_samples=None,discrete_inputs_and_allowed_values=None,**kwargs):
+                 reuse_results_of_identical_samples=None,discrete_inputs_and_allowed_values=None,
+                 files_to_delete_after_postprocessing=None,number_of_best_samples_kept_with_all_files=1,number_of_worst_samples_kept_with_all_files=0,**kwargs):
 
         self.print_output                = print_output
         setPrintOutput(self.print_output)
@@ -179,6 +180,8 @@ class optimizationRun:
 
         # Initialize job manager object, only if the function to optimize is the result of simulations
         self.job_manager = None
+        if ( (use_test_function==True) and (files_to_delete_after_postprocessing is not None) ):
+            raise ValueError("files_to_delete_after_postprocessing can be used only if the function to optimize is the result of simulations.")
         if (use_test_function==False):
             self.job_manager = jobManager( starting_directory = self.starting_directory, home_directory = home_directory, \
                                   command_to_launch_jobs = command_to_launch_jobs, \
@@ -191,7 +194,10 @@ class optimizationRun:
                                   name_input_namelist = name_input_namelist, \
                                   path_submission_script = path_submission_script, \
                                   path_second_submission_script = path_second_submission_script, \
-                                  input_parameters_names = input_parameters_names )
+                                  input_parameters_names = input_parameters_names, \
+                                  files_to_delete_after_postprocessing = files_to_delete_after_postprocessing, \
+                                  number_of_best_samples_kept_with_all_files = number_of_best_samples_kept_with_all_files, \
+                                  number_of_worst_samples_kept_with_all_files = number_of_worst_samples_kept_with_all_files )
 
         # by default, a position repeated by the user is evaluated each time, e.g. to measure the noise of the results
         if (reuse_results_of_identical_samples is None):
@@ -307,7 +313,15 @@ class optimizationRun:
                 directory  = None
                 if (self.job_manager is not None):
                     directory = os.path.normpath(os.path.join(self.starting_directory,values["folder"]))
+                    # these samples can be among the best ones, but the files of the previous run are never deleted
+                    self.job_manager.updateSamplesKeptWithAllFiles(float(values["function_value"]),[])
                 self.evaluation_manager.storeResult(position,float(values["function_value"]),directory,int(values["configuration"]))
+
+    def deleteLargeFiles(self,evaluation):
+        # called when the result of the evaluation, and the best sample, are already written in the output files.
+        # The failed simulations keep their files. A reused result has the files of the original sample
+        if ( (self.job_manager is not None) and (evaluation.status=="finished") ):
+            self.job_manager.updateSamplesKeptWithAllFiles(evaluation.function_value,[case.directory for case in evaluation.cases])
 
     def checkCases(self,cases_for_each_sample,input_parameters_names):
         # cases_for_each_sample is a list of dictionaries with the same keys
@@ -368,6 +382,7 @@ class optimizationRun:
             for evaluation in self.evaluation_manager.performEvaluations(evaluations):
                 self.optimizer.receiveEvaluation(evaluation)
                 self.output_manager.recordEvaluation(evaluation)
+                self.deleteLargeFiles(evaluation)
                 self.updateNumberOfFailures(evaluation)
             self.checkFailuresOfIteration(evaluations)
 

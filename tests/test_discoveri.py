@@ -519,6 +519,60 @@ def test_discrete_inputs_with_simulations(tmp_path):
     with pytest.raises(ValueError):
         executeRunWithSimulations(tmp_path,name_directory="run_2",**{**parameters,"positions":[[1.5,12.5]]})
 
+def getConfigurationsWithLargeFiles(directory="."):
+    # in these tests, launch.sh is considered a large file
+    return sorted([int(name.split("_")[2]) for name in os.listdir(directory) if os.path.isfile(os.path.join(directory,name,"launch.sh"))])
+
+@pytest.mark.parametrize("number_of_best_samples,number_of_worst_samples,expected_configurations",[(1,0,[1]),(2,1,[1,4,6]),(0,2,[4,5]),(0,0,[]),(10,1,[0,1,3,4,5,6])])
+def test_delete_large_files(tmp_path,number_of_best_samples,number_of_worst_samples,expected_configurations):
+    # the function values are [-2,3,3 (reused),-2,-71,-5,2.75]
+    history                  = executeRunWithSimulations(tmp_path,optimization_method="User-Defined Samples",positions=positions_user_defined_samples,
+                                                         reuse_results_of_identical_samples=True,maximum_number_of_simulations_in_parallel=1,
+                                                         files_to_delete_after_postprocessing=["*"] if (number_of_best_samples==2) else ["*.sh","nothing.h5"],
+                                                         number_of_best_samples_kept_with_all_files=number_of_best_samples,
+                                                         number_of_worst_samples_kept_with_all_files=number_of_worst_samples)
+    assert len(history)==7
+    assert getConfigurationsWithLargeFiles()==expected_configurations
+    # the namelist and the log file are never deleted
+    for folder in set(history["folder"]):
+        assert os.path.isfile(folder+"/namelist.py") and os.path.isfile(folder+"/simulation.log")
+
+def test_delete_large_files_after_restart(tmp_path):
+    parameters               = {"optimization_method":"User-Defined Samples","positions":[[2.,13.],[2.,14.],[2.,15.],[2.,13.5],[2.,17.]],"number_of_samples_per_iteration":1}
+    executeRunWithSimulations(tmp_path,**parameters)
+    # the best sample is in the previous run, whose files are not deleted
+    executeRunWithSimulations(tmp_path,name_directory="run_2",restart_from="../run_1",restart_iteration=2,files_to_delete_after_postprocessing="*.sh",
+                              number_of_best_samples_kept_with_all_files=2,**parameters)
+    assert getConfigurationsWithLargeFiles()==[3]
+    assert getConfigurationsWithLargeFiles("../run_1")==[0,1,2,3,4]
+
+def test_delete_large_files_of_failed_simulations_and_cases(tmp_path):
+    # a failed simulation keeps its files
+    def readResultWithFailure():
+        return float("nan") if ("Config_id_0000001" in os.getcwd()) else readResult()
+    executeRunWithSimulations(tmp_path,optimization_method="User-Defined Samples",positions=[[2.,13.],[2.,14.],[2.,15.]],postprocessing_function=readResultWithFailure,
+                              files_to_delete_after_postprocessing=["*.sh"])
+    assert getConfigurationsWithLargeFiles()==[0,1]
+
+    # the cases of a sample keep, or lose, their files together
+    with open(tmp_path/"namelist.py","w") as file:
+        file.write("# Configuration to simulate\nopen('result.txt','w').write(repr(configuration['x']*configuration['t']+configuration['y']))\nprint('END')\n")
+    os.chdir(tmp_path)
+    createOptimizationRun(starting_directory="run_2",optimization_method="User-Defined Samples",positions=[[1.,13.],[2.,13.]],input_parameters_names=["x","y"],
+                          cases_for_each_sample=cases_line,case_postprocessing_function=readResult,postprocessing_function_combining_multiple_cases=compareWithMeasurements,
+                          command_to_launch_jobs="sh launch.sh",path_submission_script="launch.sh",path_input_namelist="namelist.py",name_input_namelist="namelist.py",
+                          name_log_file_simulations="simulation.log",word_marking_end_of_simulation_in_log_file="END",time_to_wait_for_iteration_results=0.1,
+                          files_to_delete_after_postprocessing=["*.sh"]).execute()
+    for configuration,has_large_files in enumerate([False,True]):
+        for case in ["case_1","case_2","case_3"]:
+            assert os.path.isfile("run_2/Config_id_000000"+str(configuration)+"/"+case+"/launch.sh")==has_large_files
+
+@pytest.mark.parametrize("wrong_parameters",[{"files_to_delete_after_postprocessing":["../*.h5"]},{"files_to_delete_after_postprocessing":["/home/*.h5"]},{"files_to_delete_after_postprocessing":[""]},
+                                             {"number_of_best_samples_kept_with_all_files":-1},{"number_of_worst_samples_kept_with_all_files":1.5}])
+def test_wrong_files_to_delete(tmp_path,wrong_parameters):
+    with pytest.raises(ValueError):
+        executeRunWithSimulations(tmp_path,optimization_method="User-Defined Samples",positions=[[2.,13.]],**wrong_parameters)
+
 positions_with_repetitions   = [[1.,11.],[2.,13.],[2.,13.],[1.,11.],[2.,13.],[4.,12.]]
 
 @pytest.mark.parametrize("reuse_results,number_of_calls",[(None,6),(False,6),(True,3)])

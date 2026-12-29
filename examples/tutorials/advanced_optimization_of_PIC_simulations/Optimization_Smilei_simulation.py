@@ -45,6 +45,12 @@ number_of_new_attempts_for_failed_simulation       = 1
 # a simulation that lasts longer, in seconds, is considered failed. None: no limit
 maximum_duration_of_simulation_before_failed_label = None
 
+# files to delete in the folder of each simulation after its postprocessing, e.g. ["*.h5"]. None: no file is deleted
+files_to_delete_after_postprocessing        = None
+# numbers of simulations with the best and the worst results that keep all their files
+number_of_best_samples_kept_with_all_files  = 1
+number_of_worst_samples_kept_with_all_files = 0
+
 # time in seconds to wait between the creation of the sample directories (and in case launching the simulations)
 # and the analysis yielding the value of the function for the samples.
 # If the simulation has not finished, this is the time that is waited periodically until all the simulation ended and gave a result
@@ -95,6 +101,9 @@ if __name__ == '__main__':
                                                name_error_file_simulations                = name_error_file_simulations,                \
                                                number_of_new_attempts_for_failed_simulation       = number_of_new_attempts_for_failed_simulation, \
                                                maximum_duration_of_simulation_before_failed_label = maximum_duration_of_simulation_before_failed_label, \
+                                               files_to_delete_after_postprocessing        = files_to_delete_after_postprocessing,       \
+                                               number_of_best_samples_kept_with_all_files  = number_of_best_samples_kept_with_all_files, \
+                                               number_of_worst_samples_kept_with_all_files = number_of_worst_samples_kept_with_all_files, \
                                                path_executable                            = path_executable,                            \
                                                path_input_namelist                        = path_input_namelist,                        \
                                                name_input_namelist                        = name_input_namelist,                        \
