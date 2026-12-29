@@ -20,6 +20,7 @@ The optimizer, `evaluation_manager` and `output_manager` exchange objects of the
 - `function_value`: the result, when it is available
 - `configuration_id`, `iteration`, `isample`: number of the evaluation, its iteration and the index of its sample
 - `cases`: list of the simulations necessary for this evaluation, if any
+- `directory`: directory with the results of its simulations, if any
 - `failure_reason`: explanation, if the evaluation failed
 
 Each simulation is an object of the class `simulationCase`, defined in the same file. It contains its `status`, its `directory`, the number of times that it was launched (`attempt`) and its `result`. Usually an evaluation has only one case. If the user provides `cases_for_each_sample`, it has several cases, and `evaluation_manager` combines their results in one function value. The optimizer does not know the cases.
@@ -31,7 +32,7 @@ When `optimization_run` is created, the optimizer already chooses the positions 
 
 1. **Choose the positions:** `optimizer.updateSamplesForExploration()`. This step is skipped at the first iteration.
 2. **Prepare the evaluations:** `optimizer.getEvaluationsToPerform(...)` gives a list with an evaluation for each sample.
-3. **Evaluate the function:** `evaluation_manager.performEvaluations(evaluations)` gives back each evaluation as soon as its result is available. Then, `optimizer.receiveEvaluation(evaluation)` stores the result, and `output_manager.recordEvaluation(evaluation)` writes it in `optimization_history.csv`.
+3. **Evaluate the function:** `evaluation_manager.performEvaluations(evaluations)` gives back each evaluation as soon as its result is available. Then, `optimizer.receiveEvaluation(evaluation)` stores the result, and `output_manager.recordEvaluation(evaluation)` writes it in `optimization_history.csv` and, if it is the best one, in `best_sample.csv`.
 4. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` assigns to the failed evaluations the worst function value found until then, and finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
 5. **Save the state:** `output_manager` writes `optimizer_history.npz`, which is necessary to restart. It also contains the state of the random number generators.
 

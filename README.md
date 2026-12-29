@@ -280,7 +280,11 @@ The namelist must be a Python file that uses this dictionary. If your simulation
 - `maximum_number_of_simulations_in_parallel` (default: `None` (no limit)): maximum number of simulations running, or waiting in the queue, at the same time. The others are launched one by one, each time a simulation ends. For example, with a limit of 4 and a submission script that asks for 24 CPUs, at most 96 CPUs are used. The positions explored do not depend on this limit.
 - `home_directory`: not used, kept for the old input files.
 
-The best simulation found until now is always available through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
+The folder of the best simulation found until now is written in the file `best_sample.csv` (see [Output files](#output-files)). For example, if ``Smilei`` is used, this simulation can be opened from the folder of the optimization run with:
+```python
+best_sample = pandas.read_csv("best_sample.csv").iloc[0]
+S           = happi.Open(best_sample["folder"])
+```
 
 ### Several simulations for each sample
 Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters. A step-by-step example, with a Python function, is in the [tutorial on several simulations for each sample](examples/tutorials/09_several_simulations_for_each_sample.ipynb). The parameters to use are:
@@ -348,7 +352,9 @@ The results of an optimization run are written in `starting_directory`:
   - a column for each element of `X`, with the names in `input_parameters_names`;
   - `function_value`: the value of `f(X)`;
   - `status`: `finished`, or `failed` (see [Failed simulations](#failed-simulations));
-  - `time_s`: time in seconds from the start of the optimization run.
+  - `time_s`: time in seconds from the start of the optimization run;
+  - `folder`: only if simulations are used, folder with the results of the sample, e.g. `Config_id_0000012`. If a failed simulation was launched again, it is the folder of the last attempt. The path is relative to the folder of the optimization run, thus it remains valid if this folder is copied to another computer.
+- `best_sample.csv`: the row of `optimization_history.csv` with the best sample found until now, updated each time that a better one is found.
 - `optimizer_history.npz`: it contains arrays, whose first dimension is the iteration. The arrays whose name begins with `restart_` are used only to [restart](#restart-from-a-previous-optimization-run) from this optimization run. The others are saved only by the variants of Particle Swarm Optimization and by `"CMA-ES"`. For the variants of Particle Swarm Optimization, the second dimension (if present) is the particle, and the arrays are: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`). For `"CMA-ES"`, the arrays describe the Gaussian distribution used to draw the samples of each iteration: `mean`, `step_size` (normalized by the size of the search interval) and `covariance_matrix` (which already includes the step size). The mean and the covariance matrix have the units of the elements of `X`.
 
 These files can be read respectively with `pandas.read_csv` and `numpy.load`. The numbers in the `.csv` file have all their digits.
@@ -387,7 +393,7 @@ The `optimization_method` and the `input_parameters_names` cannot change. For `"
 
 **Important**: also the function `f(X)` must be the same. If simulations are used, this includes the parameters of the namelist that are not optimized, e.g. the resolution: ``:Discoveri`` cannot check it, and the new results would not be comparable with the previous ones.
 
-The new folder contains the results of all the iterations, including the previous ones. If simulations are used, the folders of the previous ones are symbolic links to the original folders, which must not be deleted.
+The new folder contains the results of all the iterations, including the previous ones. If simulations are used, the folders of the previous ones are not copied: the column `folder` of `optimization_history.csv` contains their path in the previous run, e.g. `../run_1/Config_id_0000012`. Thus, do not delete the previous run. To copy the results to another computer, copy both runs, keeping their relative position.
 
 ## Postprocessing scripts
 In the folder `postprocessing_scripts` several scripts are available to have an insight on the optimization run(s) made with ``:Discoveri``:

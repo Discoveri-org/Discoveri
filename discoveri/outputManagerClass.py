@@ -28,14 +28,20 @@ class outputManager:
         # best sample found until now
         self.best_function_value             = float('-inf')
         self.best_position                   = None
-        self.best_configuration_id           = None
         self.best_iteration                  = None
+        self.best_row                        = None # its row in optimization_history.csv
         self.best_sample_changed             = False # True if the best sample changed after the last time it was printed
 
         self.width_line                      = 78
         self.width_names                     = max([len(name) for name in self.input_parameters_names+["function_value"]])
         self.name_history_file               = os.path.join(self.starting_directory,"optimization_history.csv")
+        self.name_best_sample_file           = os.path.join(self.starting_directory,"best_sample.csv")
         self.name_optimizer_history_file     = os.path.join(self.starting_directory,"optimizer_history.npz")
+
+        # columns of optimization_history.csv and best_sample.csv
+        self.columns                         = ["configuration","iteration","sample"]+self.input_parameters_names+["function_value","status","time_s"]
+        if (self.use_test_function==False):
+            self.columns                     = self.columns+["folder"]
 
     def start(self):
         os.makedirs(self.starting_directory,exist_ok=True)
@@ -43,45 +49,48 @@ class outputManager:
         # do not overwrite the results of simulations
         if ( (self.use_test_function==False) and (os.path.isfile(self.name_history_file)) ):
             raise FileExistsError(self.starting_directory+" already contains an optimization run.")
-        self.writeRowInHistoryFile(["configuration","iteration","sample"]+self.input_parameters_names+["function_value","status","time_s"],mode="w")
+        self.writeRowInFile(self.columns,self.name_history_file,mode="w")
+        if os.path.isfile(self.name_best_sample_file):
+            os.remove(self.name_best_sample_file)
         self.printTitle("Start of the optimization run in "+self.starting_directory)
         if (self.previous_run is not None):
             self.copyResultsOfPreviousRun()
 
     def restartFromPreviousRun(self,previous_run,optimizer):
-        self.previous_run           = previous_run
-        self.first_iteration        = previous_run.number_of_iterations
-        self.first_configuration_id = 1+max([int(row[0]) for row in previous_run.rows])
-        self.number_of_evaluations  = len(previous_run.rows)
-        self.number_of_failed_evaluations = sum([row[-2]=="failed" for row in previous_run.rows])
-
-        # find the best sample, without the positions outside the search interval
+        self.previous_run                 = previous_run
+        self.first_iteration              = previous_run.number_of_iterations
+        self.rows_of_previous_run         = []
+        starting_directory                = os.path.realpath(self.starting_directory)
         for row in previous_run.rows:
-            position                = np.array(row[3:-3],dtype=float)
-            function_value          = float(row[-3])
+            values                        = dict(zip(previous_run.columns,row))
+            if (self.use_test_function==False):
+                # the folders of the previous simulations are not copied: write their relative path
+                values["folder"]          = os.path.relpath(previous_run.getDirectoryOfSimulation(values),starting_directory)
+            self.rows_of_previous_run.append([values[column] for column in self.columns])
+            self.number_of_evaluations         += 1
+            self.number_of_failed_evaluations  += (values["status"]=="failed")
+            self.first_configuration_id   = max(self.first_configuration_id,int(values["configuration"])+1)
+
+            # find the best sample, without the positions outside the search interval
+            position                      = np.array([values[name] for name in self.input_parameters_names],dtype=float)
+            function_value                = float(values["function_value"])
             if ( optimizer.search_space_manager.isInside(position.reshape(1,-1))[0] and (function_value>self.best_function_value) ):
-                self.updateBestSample(int(row[0]),int(row[1])-1,position,function_value)
+                self.updateBestSample(int(values["iteration"])-1,position,function_value,self.rows_of_previous_run[-1])
 
     def copyResultsOfPreviousRun(self):
         self.printLine(" Restart from iteration "+str(self.first_iteration)+" of "+self.previous_run.directory)
-        for row in self.previous_run.rows:
-            self.writeRowInHistoryFile(row,mode="a")
+        for row in self.rows_of_previous_run:
+            self.writeRowInFile(row,self.name_history_file,mode="a")
+        if (self.best_row is not None):
+            self.writeBestSampleFile()
         # the time continues from the last evaluation of the previous run
-        self.starting_time = self.starting_time-max([float(row[-1]) for row in self.previous_run.rows])
+        self.starting_time = self.starting_time-max([float(row[self.columns.index("time_s")]) for row in self.rows_of_previous_run])
 
-        if (self.use_test_function==False):
-            # the folders of the previous simulations are not copied: create symbolic links to them
-            for row in self.previous_run.rows:
-                configuration_name   = getConfigurationName(int(row[0]))
-                previous_folder      = os.path.realpath(os.path.join(self.previous_run.directory,getNameOfLastAttempt(self.previous_run.directory,int(row[0]))))
-                os.symlink(os.path.relpath(previous_folder,os.path.realpath(self.starting_directory)),os.path.join(self.starting_directory,configuration_name))
-            self.updateLinkToBestConfiguration()
-
-    def updateBestSample(self,configuration_id,iteration,position,function_value):
+    def updateBestSample(self,iteration,position,function_value,row):
         self.best_function_value   = function_value
         self.best_position         = np.array(position)
-        self.best_configuration_id = configuration_id
         self.best_iteration        = iteration
+        self.best_row              = row
         self.best_sample_changed   = True
 
     def printLine(self,line=""):
@@ -131,33 +140,31 @@ class outputManager:
         # repr is used to write all the digits of the numbers
         coordinates = [repr(float(coordinate)) for coordinate in evaluation.position]
         time_s      = round(time.time()-self.starting_time,3)
-        self.writeRowInHistoryFile([evaluation.configuration_id,evaluation.iteration+1,evaluation.isample]+coordinates+[repr(float(evaluation.function_value)),evaluation.status,time_s],mode="a")
+        row         = [evaluation.configuration_id,evaluation.iteration+1,evaluation.isample]+coordinates+[repr(float(evaluation.function_value)),evaluation.status,time_s]
+        if (self.use_test_function==False):
+            row     = row+[os.path.relpath(evaluation.directory,self.starting_directory)]
+        self.writeRowInFile(row,self.name_history_file,mode="a")
 
         self.number_of_evaluations += 1
 
         if (evaluation.function_value>self.best_function_value):
-            self.updateBestSample(evaluation.configuration_id,evaluation.iteration,evaluation.position,evaluation.function_value)
-            if (self.use_test_function==False):
-                self.updateLinkToBestConfiguration()
+            self.updateBestSample(evaluation.iteration,evaluation.position,evaluation.function_value,row)
+            self.writeBestSampleFile()
 
-    def updateLinkToBestConfiguration(self):
-        # best_configuration is a symbolic link to the folder of the best simulation found until now
-        path_link           = os.path.join(self.starting_directory,"best_configuration")
-        path_temporary_link = path_link+"_temporary"
-        try:
-            if os.path.islink(path_temporary_link):
-                os.remove(path_temporary_link)
-            os.symlink(getNameOfLastAttempt(self.starting_directory,self.best_configuration_id),path_temporary_link)
-            os.replace(path_temporary_link,path_link)
-        except OSError as error:
-            self.printLine("WARNING: the link best_configuration could not be updated ("+str(error)+").")
+    def writeBestSampleFile(self):
+        # best_sample.csv contains only the best sample found until now, with the same columns of optimization_history.csv.
+        # Write a temporary file first, to always have a complete file
+        name_temporary_file = self.name_best_sample_file.replace(".csv","_temporary.csv")
+        self.writeRowInFile(self.columns,name_temporary_file,mode="w")
+        self.writeRowInFile(self.best_row,name_temporary_file,mode="a")
+        os.replace(name_temporary_file,self.name_best_sample_file)
 
     def printBestSample(self):
         self.printQuantity("function_value","{:.6g}".format(self.best_function_value),number_of_spaces=3)
         if (self.use_test_function==True):
-            self.printQuantity("configuration",getConfigurationName(self.best_configuration_id),number_of_spaces=3)
+            self.printQuantity("configuration",getConfigurationName(int(self.best_row[0])),number_of_spaces=3)
         else:
-            self.printQuantity("folder",os.path.join(self.starting_directory,getNameOfLastAttempt(self.starting_directory,self.best_configuration_id)),number_of_spaces=3)
+            self.printQuantity("folder",os.path.normpath(os.path.join(self.starting_directory,self.best_row[-1])),number_of_spaces=3)
         self.printCoordinates(self.best_position,number_of_spaces=3)
 
     def printEndOfIteration(self,iteration):
@@ -170,9 +177,9 @@ class outputManager:
             self.printBestSample()
             self.best_sample_changed = False
 
-    def writeRowInHistoryFile(self,row,mode):
-        with open(self.name_history_file,mode,newline="") as history_file:
-            csv.writer(history_file,lineterminator="\n").writerow(row)
+    def writeRowInFile(self,row,name_file,mode):
+        with open(name_file,mode,newline="") as file:
+            csv.writer(file,lineterminator="\n").writerow(row)
 
     def writeOptimizerHistoryFile(self,quantities):
         # quantities is a dictionary of arrays.

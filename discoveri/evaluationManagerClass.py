@@ -15,6 +15,7 @@ class functionEvaluation:
         self.function_value   = None              # result, available when the status is "finished". It is nan if the status is "failed"
         self.failure_reason   = ""                # explanation of the failure, if the status is "failed"
         self.cases            = []                # simulations necessary for this evaluation, if any
+        self.directory        = None              # directory with the results of its simulations, if any
 
     def setResult(self,function_value):
         # an evaluation without a finite result is considered failed
@@ -195,16 +196,18 @@ class evaluationManager:
 
     def combineCases(self,evaluation):
         # compute the function value from the results of the cases
+        evaluation.directory = evaluation.cases[0].directory
+        if (self.cases_for_each_sample is not None): # it contains the directories of the cases
+            evaluation.directory = os.path.dirname(evaluation.directory)
         for case in evaluation.cases:
             if (case.status=="failed"):
                 evaluation.setFailed("the simulation in "+case.directory+" failed, "+case.failure_reason)
                 return
         if (self.cases_for_each_sample is None):
-            function_value,error = self.callInDirectory(float,[evaluation.cases[0].result],evaluation.cases[0].directory)
+            function_value,error = self.callInDirectory(float,[evaluation.cases[0].result],evaluation.directory)
         else:
-            directory_evaluation = os.path.dirname(evaluation.cases[0].directory)
             results              = [case.result for case in evaluation.cases]
-            function_value,error = self.callInDirectory(self.postprocessing_function_combining_multiple_cases,[results],directory_evaluation)
+            function_value,error = self.callInDirectory(self.postprocessing_function_combining_multiple_cases,[results],evaluation.directory)
         if (error==""):
             evaluation.setResult(function_value)
         else:

@@ -141,15 +141,26 @@ def executeRunWithSimulations(tmp_path,name_directory="run_1",postprocessing_fun
     optimization_run.execute()
     return pd.read_csv("optimization_history.csv")
 
+def checkBestSample(history):
+    # best_sample.csv must contain the row of the best sample, and lead to the folder of its simulation, if any
+    best_sample              = pd.read_csv("best_sample.csv")
+    assert len(best_sample)==1
+    best_sample              = best_sample.iloc[0]
+    assert best_sample.equals(history.loc[history["configuration"]==best_sample["configuration"]].iloc[0])
+    assert best_sample["function_value"]==history["function_value"].max()
+    if ("folder" in history):
+        with open(os.path.join(best_sample["folder"],"result.txt")) as file:
+            assert np.isclose(float(file.read()),best_sample["function_value"],rtol=1.e-14)
+
 def test_optimization_of_simulations(tmp_path):
     history                  = executeRunWithSimulations(tmp_path,optimization_method="Particle Swarm Optimization",search_interval=search_interval,
                                                          number_of_samples_per_iteration=4,number_of_iterations=3)
     assert sorted(history["configuration"])==list(range(0,12))
     assert np.allclose(history["function_value"],3.-(history["x"]-2.)**2-(history["y"]-13.)**2)
 
-    # the link must lead to the folder of the best simulation
-    best_configuration       = history.loc[history["function_value"].idxmax(),"configuration"]
-    assert os.readlink("best_configuration")=="Config_id_"+str(best_configuration).zfill(7)
+    # the folders of the simulations
+    assert list(history["folder"])==["Config_id_"+str(configuration).zfill(7) for configuration in history["configuration"]]
+    checkBestSample(history)
 
 positions_user_defined_samples = np.array([[1.,11.],[2.,13.],[2.,13.],[4.,12.],[-3.,20.],[0.,15.],[2.5,13.]])
 
@@ -182,7 +193,7 @@ def test_user_defined_samples_with_simulations(tmp_path):
     history                  = history.sort_values("configuration")
     assert np.array_equal(history[["x","y"]].to_numpy(),positions_user_defined_samples)
     assert np.allclose(history["function_value"],[paraboloid(position) for position in positions_user_defined_samples])
-    assert os.readlink("best_configuration") in ["Config_id_0000001","Config_id_0000002"]
+    checkBestSample(history)
 
 class Interruption(Exception):
     pass
@@ -327,13 +338,28 @@ def test_restart_with_simulations(tmp_path):
     history                  = executeRunWithSimulations(tmp_path,number_of_iterations=4,name_directory="run_2",restart_from="../run_1",restart_iteration=2,**parameters)
     assert len(history)==16
     assert np.allclose(history["function_value"],3.-(history["x"]-2.)**2-(history["y"]-13.)**2)
-    # only the simulations of the new iterations are launched, the others are symbolic links to the previous folders
-    for configuration in range(0,16):
-        name_directory       = "Config_id_"+str(configuration).zfill(7)
-        assert os.path.islink(name_directory)==(configuration<8)
-        assert os.path.isfile(os.path.join(name_directory,"result.txt"))
-    best_configuration       = history.loc[history["function_value"].idxmax(),"configuration"]
-    assert os.readlink("best_configuration")=="Config_id_"+str(best_configuration).zfill(7)
+    # only the simulations of the new iterations are launched, the others are in the folder of the previous run
+    checkFolders             = lambda history,folders_previous_runs: [folder.replace("\\","/") for folder in history.sort_values("configuration")["folder"]]==\
+                                                                     folders_previous_runs+["Config_id_"+str(configuration).zfill(7) for configuration in range(len(folders_previous_runs),len(history))]
+    folders_run_1            = ["../run_1/Config_id_"+str(configuration).zfill(7) for configuration in range(0,8)]
+    assert checkFolders(history,folders_run_1)
+    assert sorted(name for name in os.listdir() if name.startswith("Config_id"))==["Config_id_"+str(configuration).zfill(7) for configuration in range(8,16)]
+    checkBestSample(history)
+
+    # a second restart, from a directory in a different position
+    history                  = executeRunWithSimulations(tmp_path,number_of_iterations=5,name_directory="other/run_3",restart_from="../../run_2",restart_iteration=3,**parameters)
+    assert checkFolders(history,["../"+folder for folder in folders_run_1]+["../../run_2/Config_id_"+str(configuration).zfill(7) for configuration in range(8,12)])
+    checkBestSample(history)
+
+    # there are no symbolic links, which are not preserved by all the programs that copy files.
+    # The folders remain valid if all the runs are copied together
+    assert not any([os.path.islink(os.path.join(directory,name)) for directory,names_directories,names_files in os.walk(tmp_path) for name in names_directories+names_files])
+    shutil.copytree(tmp_path,tmp_path.parent/(tmp_path.name+"_copy"))
+    os.chdir(tmp_path.parent/(tmp_path.name+"_copy")/"other"/"run_3")
+    shutil.rmtree(tmp_path)
+    for folder,function_value in zip(history["folder"],history["function_value"]):
+        with open(os.path.join(folder,"result.txt")) as file:
+            assert np.isclose(float(file.read()),function_value,rtol=1.e-14)
 
 def paraboloidWithFailures(position):
     # approximately one evaluation out of four fails
@@ -410,7 +436,8 @@ print("END")
     # the simulations that failed were launched again in a new folder
     directories              = [name for name in os.listdir("run_1") if name.startswith("Config_id")]
     assert len(directories)==9
-    assert os.readlink("run_1/best_configuration")=="Config_id_0000004_attempt_2"
+    assert list(history["folder"])==["Config_id_0000000"]+["Config_id_000000"+str(configuration)+"_attempt_2" for configuration in range(1,5)]
+    assert pd.read_csv("run_1/best_sample.csv")["folder"][0]=="Config_id_0000004_attempt_2"
 
     # the errors can be written in a different file
     with open(tmp_path/"launch.sh","w") as file:
@@ -440,7 +467,9 @@ def test_cases_with_test_function(tmp_path):
                                                      cases_for_each_sample=cases_line,postprocessing_function_combining_multiple_cases=compareWithMeasurements,
                                                      number_of_samples_per_iteration=10,number_of_iterations=30,random_seed=1)
     optimization_run.execute()
-    assert len(pd.read_csv("optimization_history.csv"))==300
+    history                  = pd.read_csv("optimization_history.csv")
+    assert len(history)==300
+    checkBestSample(history)
     assert np.allclose(optimization_run.optimizer.optimum_position,[2.,13.],atol=1.e-2)
 
 @pytest.mark.parametrize("parameters",[{"cases_for_each_sample":[]},{"cases_for_each_sample":[1.,2.]},{"cases_for_each_sample":[{"t":1.},{"u":1.}]},
@@ -482,7 +511,9 @@ print("END")
     # one directory for each case. After the failure of a case, the following ones are not launched
     getCases                 = lambda directory: sorted([name for name in os.listdir(directory) if name.startswith("case")])
     assert getCases("run_1/Config_id_0000000")==["case_1","case_2","case_2_attempt_2","case_3"]
-    assert getCases("run_1/best_configuration")==["case_1","case_2","case_3"]
+    assert list(history["folder"])==["Config_id_0000000","Config_id_0000001","Config_id_0000002"]
+    assert pd.read_csv("run_1/best_sample.csv")["folder"][0]=="Config_id_0000001"
+    assert getCases("run_1/Config_id_0000001")==["case_1","case_2","case_3"]
     assert getCases("run_1/Config_id_0000002")==["case_1","case_2","case_2_attempt_2"]
 
     # restart with the same cases

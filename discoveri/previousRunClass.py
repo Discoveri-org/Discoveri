@@ -3,7 +3,7 @@
 import os,csv,json
 import numpy as np
 
-from .generalUtilities import printMessage,replaceFailedFunctionValues
+from .generalUtilities import printMessage,replaceFailedFunctionValues,getNameOfLastAttempt
 
 class previousRun:
     def __init__(self,directory="",restart_iteration=None):
@@ -63,6 +63,13 @@ class previousRun:
         for samples_of_this_iteration in self.positions_and_function_values:
             self.failed_evaluations.append(np.isnan(samples_of_this_iteration[:,-1]))
             self.worst_function_value = replaceFailedFunctionValues(samples_of_this_iteration,self.worst_function_value)
+
+    def getDirectoryOfSimulation(self,values):
+        # values is a dictionary with the values of a row. The simulations can come from a run before the previous one
+        folder                      = values.get("folder")
+        if (folder is None): # the column "folder" is not present in the runs of older versions
+            folder                  = getNameOfLastAttempt(self.directory,int(values["configuration"]))
+        return os.path.realpath(os.path.join(self.directory,folder))
 
     def checkParameters(self,parameters):
         # check that the parameters of the new run are compatible with the previous results, print those that change
