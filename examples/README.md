@@ -25,6 +25,7 @@ To choose a method, see the [main README](../README.md#optimization-methods).
 - [Restart, with Bayesian Optimization](example_scripts/Bayesian_Optimization_with_restart.py): continue from an iteration of a previous optimization, changing some parameters. Launch `Bayesian_Optimization.py` first. The restart is available for all the methods
 - [Multiple swarms, with PSO](example_scripts/PSO_multiple_swarms.py): swarms of particles that search independently
 - [Save the surrogate model, with Bayesian Optimization](example_scripts/Bayesian_Optimization_save_surrogate_model.py), and use it to predict the function
+- Discrete parameters: [tutorial on a laser beam that is not Gaussian](tutorials/10_discrete_parameters.ipynb), with an integer and two real numbers
 
 ## Simulations
 - On a computer: [tutorial with an electron beam and three magnets](tutorials/07_launch_simulations.ipynb)

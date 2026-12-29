@@ -335,7 +335,7 @@ If a case fails, only its simulation can be launched again, in a new folder, e.g
 The cases can also be used with a `test_function`. It is called once for each case, with two arguments: the position `X` and the dictionary of the case. In this case, `case_postprocessing_function` is not necessary.
 
 ### Discrete inputs
-By default, the parameters are real numbers. Some of them can instead be discrete, i.e. have only some allowed values: for example, the number of laser pulses, or the focal length of a lens chosen from a catalogue. The other parameters remain real numbers:
+By default, the parameters are real numbers. Some of them can instead be discrete, i.e. have only some allowed values: for example, the number of laser pulses, or the focal length of a lens chosen from a catalogue. The other parameters remain real numbers. A step-by-step example is in the [tutorial on discrete parameters](examples/tutorials/10_discrete_parameters.ipynb). The parameters to use are, for example:
 ```python
 input_parameters_names             = ["number_of_pulses","focal_length_mm","plasma_density"]
 search_interval                    = [[1,8],[50,200],[1.e18,5.e18]]
