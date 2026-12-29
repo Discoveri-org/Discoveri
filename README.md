@@ -306,7 +306,7 @@ After the postprocessing of each sample, only the 3 best and the 2 worst samples
 The namelist, the log file and the file with the errors are never deleted. The failed simulations keep all their files, to look for the reason of the failure, and are not counted among the worst ones. After a restart, the samples of the previous run are considered too, but their files are never deleted. With [several simulations for each sample](#several-simulations-for-each-sample), all the simulations of a sample keep, or lose, their files together.
 
 ### Several simulations for each sample
-Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters. A step-by-step example, with a Python function, is in the [tutorial on several simulations for each sample](examples/tutorials/09_several_simulations_for_each_sample.ipynb). The parameters to use are:
+Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters. A step-by-step example, with a Python function, is in the [tutorial on several simulations for each sample](examples/tutorials/08_several_simulations_for_each_sample.ipynb). The parameters to use are:
 
 - `cases_for_each_sample`: list of dictionaries, one for each case, with the same parameters. For example, `[{"focus_position":-1.},{"focus_position":0.},{"focus_position":1.}]`.
 - `case_postprocessing_function`: function without arguments, called inside the folder of each case when its simulation ends. It returns the result of the case: a number, or a list, array etc. with several numbers.
@@ -408,7 +408,7 @@ An optimization run with simulations cannot be started in a folder that already 
 
 ## Restart from a previous optimization run
 
-An optimization run can restart from any completed iteration of a previous one, e.g. because it was interrupted, or to change some parameters. The restart is a new optimization run in a new folder: the previous one is not modified. A step-by-step example is in the [tutorial on the restart](examples/tutorials/06_restart.ipynb).
+An optimization run can restart from any completed iteration of a previous one, e.g. because it was interrupted, or to change some parameters. The restart is a new optimization run in a new folder: the previous one is not modified. A step-by-step example is in the [tutorial on the restart](examples/tutorials/09_restart.ipynb).
 
 In the input file of the new run, use the same parameters of the previous one, except those to change, and add:
 - `restart_from`(string): folder of the previous optimization run.

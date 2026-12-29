@@ -29,5 +29,5 @@ To choose a method, see the [main README](../README.md#optimization-methods).
 
 ## Simulations
 - On a computer: [tutorial with an electron beam and three magnets](tutorials/07_launch_simulations.ipynb)
-- Several simulations for each sample: [tutorial on the defects of a space telescope](tutorials/09_several_simulations_for_each_sample.ipynb)
+- Several simulations for each sample: [tutorial on the defects of a space telescope](tutorials/08_several_simulations_for_each_sample.ipynb)
 - On a cluster or a workstation: [optimization of Particle in Cell simulations with Smilei](tutorials/advanced_optimization_of_PIC_simulations/README.md). Its input file can be adapted to other simulation codes
