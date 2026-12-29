@@ -63,11 +63,11 @@ with initial energy equal to 15 MeV and initial energy spread equal to 1% is ext
 in the plasma wave behind the laser pulse. 
 
 Some proposed applications of this technique require the generation of electron 
-beams with high total charge, a high energy and low relative energy spread. In this use case we choose to optimize then an objective function equal to
-``f=sqrt(Q)*E_med/E_mad``, proposed in [2], where ``Q`` is the total charge 
-of the electron beam, ``E_med`` is its median energy and ``E_mad`` is its 
-median absolute deviation from the median energy. For the optimization, `f` is 
-evaluated at the end of the simulation, after a short propagation in the plasma.
+beams with high total charge, a high energy and low relative energy spread. In this use case we choose then to maximize the objective function
+
+$$f=\frac{\sqrt{Q}\;E_\mathrm{med}}{E_\mathrm{mad}}$$
+
+proposed in [2], where $Q$ is the total charge of the electron beam in pC, $E_\mathrm{med}$ is its median energy and $E_\mathrm{mad}$ is its median absolute deviation from the median energy. The ratio $E_\mathrm{mad}/E_\mathrm{med}$ measures the relative energy spread: `f` is large if the beam has a high charge and a small relative energy spread. In the script ``postprocessing_functions.py`` this ratio is in percent, thus the values of `f` are divided by 100: this does not change the position of the maximum. For the optimization, `f` is evaluated at the end of the simulation, after a short propagation in the plasma.
 
 For this use case, the laser and plasma parameters in the simulation input file 
 ``namelist_optimization_LWFA.py`` are fixed, and we try to optimize the objective 
