@@ -368,7 +368,14 @@ class optimizationRun:
             if (self.previous_run.restore_random_state==True):
                 setStateOfRandomGenerators(self.random_state_integers[-1],self.random_state_floats[-1])
 
+        stop_before_last_iteration = False
         for iteration in range(first_iteration,self.optimizer.number_of_iterations):
+            if (self.allCombinationsHaveBeenEvaluated()==True):
+                stop_before_last_iteration = True
+                self.output_manager.stopBeforeIteration(iteration,"all the "+str(self.search_space_manager.getNumberOfCombinations())+" combinations of the parameters have been evaluated.")
+                self.optimizer.removeIterationsFromHistory(iteration)
+                break
+
             self.output_manager.printStartOfIteration(iteration)
 
             # the positions explored at iteration = 0 are chosen when the optimizer is initialized
@@ -402,10 +409,17 @@ class optimizationRun:
                 self.output_manager.writeOptimizerHistoryFile(self.getQuantitiesToSave())
 
         # adapt the hyperparameters after the last iteration, then save all the history of the optimizer
-        self.optimizer.lastAdaptationOfHyperparameters()
+        if (stop_before_last_iteration==False):
+            self.optimizer.lastAdaptationOfHyperparameters()
         self.output_manager.writeOptimizerHistoryFile(self.getQuantitiesToSave())
 
         self.output_manager.end()
+
+    def allCombinationsHaveBeenEvaluated(self):
+        # if all the parameters are discrete, and the results of identical samples are reused, new iterations would only repeat the same results
+        if ( (self.evaluation_manager.reuse_results_of_identical_samples==False) or (self.optimization_method=="User-Defined Samples") ):
+            return False
+        return (self.evaluation_manager.getNumberOfAvailableResults()>=self.search_space_manager.getNumberOfCombinations())
 
     def updateNumberOfFailures(self,evaluation):
         if (evaluation.status=="failed"):

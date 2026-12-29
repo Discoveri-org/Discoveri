@@ -193,6 +193,11 @@ class outputManager:
         np.savez(name_temporary_file,**quantities)
         os.replace(name_temporary_file,self.name_optimizer_history_file)
 
+    def stopBeforeIteration(self,iteration,reason):
+        self.printLine()
+        self.printLine(" The optimization stops after iteration "+str(iteration)+": "+reason)
+        self.number_of_iterations = iteration
+
     def end(self):
         number_of_evaluations = str(self.number_of_evaluations)+" evaluations"
         details               = []

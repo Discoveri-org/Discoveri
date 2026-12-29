@@ -40,6 +40,8 @@ When `optimization_run` is created, the optimizer already chooses the positions 
 4. **Update the optimum:** at the end of the evaluations, `optimizer.updateOptimumFunctionValueAndPosition()` assigns to the failed evaluations the worst function value found until then, and finds the best position. Then it calls `operationsAfterUpdateOfOptimumFunctionValueAndPosition()`, where a method can use the new results, e.g. Bayesian Optimization updates its model.
 5. **Save the state:** `output_manager` writes `optimizer_history.npz`, which is necessary to restart. It also contains the state of the random number generators.
 
+If all the parameters are discrete, the run stops when all their combinations have been evaluated.
+
 ## The optimizers
 All the optimizers are derived from the class `Optimizer`:
 

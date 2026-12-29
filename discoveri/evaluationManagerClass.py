@@ -102,6 +102,10 @@ class evaluationManager:
     def storeResult(self,position,function_value,directory,configuration_id):
         self.available_results[self.getKey(position)] = (function_value,directory,configuration_id)
 
+    def getNumberOfAvailableResults(self):
+        # number of different positions where the function has been evaluated, without the failed evaluations
+        return len(self.available_results)
+
     def performEvaluations(self,evaluations):
         # give back each evaluation as soon as its result is available, to be used in a for loop
         if (self.reuse_results_of_identical_samples==False):

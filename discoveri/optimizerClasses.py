@@ -112,6 +112,10 @@ class Optimizer:
                 printMessage(("Allowed values of "+name).ljust(40)+" = ",values)
         printMessage("Hyperparameters provided by the user     = ",kwargs,"\n")
     
+    def removeIterationsFromHistory(self,number_of_completed_iterations):
+        # called if the optimization stops before the last iteration
+        self.history_samples_positions_and_function_values = self.history_samples_positions_and_function_values[0:number_of_completed_iterations]
+
     def updateSamplesForExploration(self):
         print("In an optimizer, you must define a way to pick new positions to explore for each sample")
     

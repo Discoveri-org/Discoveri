@@ -497,6 +497,24 @@ def test_grid_search_with_discrete_inputs(tmp_path):
     with pytest.raises(ValueError):
         executeOptimizationRun(tmp_path,*parameters,{"samples_per_dimension":[10,11],"discrete_inputs_and_allowed_values":discrete_inputs})
 
+@pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",
+                         [parameters for parameters in optimization_methods if parameters[0]!="Grid Search"])
+def test_stop_when_all_combinations_are_evaluated(tmp_path,capsys,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
+    parameters               = (optimization_method,number_of_samples_per_iteration,60,{**hyperparameters,"discrete_inputs_and_allowed_values":{"x":[2,3],"y":[12,13]}})
+    optimization_run,history = executeOptimizationRun(tmp_path/"run_1",*parameters,random_seed=1)
+    number_of_iterations     = history["iteration"].max()
+    assert number_of_iterations<60 and "all the 4 combinations of the parameters have been evaluated" in capsys.readouterr().out
+    assert len(history[["x","y"]].drop_duplicates())==4 and len(history[history["iteration"]<number_of_iterations][["x","y"]].drop_duplicates())<4
+    assert len(optimization_run.optimizer.history_samples_positions_and_function_values)==number_of_iterations
+    assert optimization_run.optimizer.optimum_position.tolist()==[2.,13.]
+    # after a restart, there is nothing to evaluate
+    _,history_restart        = executeOptimizationRun(tmp_path/"run_2",*parameters,restart_from="../run_1")
+    assert history_restart[columns_to_compare].equals(history[columns_to_compare])
+
+    # if the results are not reused, all the iterations are executed
+    _,history                = executeOptimizationRun(tmp_path/"run_3",*parameters[0:2],15,parameters[3],reuse_results_of_identical_samples=False)
+    assert history["iteration"].max()==15
+
 def test_restart_with_different_discrete_inputs(tmp_path):
     parameters               = ("Particle Swarm Optimization",10,10)
     executeOptimizationRun(tmp_path/"run_1",*parameters,{"discrete_inputs_and_allowed_values":discrete_inputs})

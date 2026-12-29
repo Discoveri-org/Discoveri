@@ -348,7 +348,7 @@ In `f(X)`, in the namelists and in the output files, a discrete parameter always
 
 **How it works.** The optimizers work with real numbers. The `search_interval` of a discrete parameter is divided in equal parts, one for each allowed value, and all the numbers of a part give the same value. For example, with the four focal lengths above, the numbers from 50 to 87.5 give 50 mm, those from 87.5 to 125 give 75 mm. In this way, all the values have the same probability in a random search, also if their distances are different. This method needs an order between the values: it is not suited to categories, e.g. the type of a gas.
 
-If all the parameters are discrete, the same sample is often chosen several times: its result is [reused](#identical-samples). If the number of combinations is small, evaluate all of them with [Grid Search](#grid-search), using the number of allowed values in `samples_per_dimension`.
+If all the parameters are discrete, the same sample is often chosen several times: its result is [reused](#identical-samples). If all the combinations of the parameters have been evaluated, the optimization stops, also before `number_of_iterations`. If the number of combinations is small, evaluate all of them with [Grid Search](#grid-search), using the number of allowed values in `samples_per_dimension`.
 
 The arrays in `optimizer_history.npz`, e.g. `velocity` or `mean`, and `max_speed` refer to the real numbers used by the optimizer.
 

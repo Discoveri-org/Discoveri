@@ -57,6 +57,13 @@ class searchSpaceManager:
                     raise ValueError("the allowed value "+str(value)+" of "+name+" is outside its search_interval.")
             self.allowed_values[idim] = sorted(values)
 
+    def getNumberOfCombinations(self):
+        # number of different positions, infinite if at least one parameter is a real number
+        number_of_combinations      = 1
+        for values in self.allowed_values:
+            number_of_combinations  = number_of_combinations*(float("inf") if (values is None) else len(values))
+        return number_of_combinations
+
     def getAllowedPositions(self,internal_positions):
         # from internal positions to positions where the discrete parameters have one of their allowed values.
         # internal_positions can be a position, or an array with a position in each row
