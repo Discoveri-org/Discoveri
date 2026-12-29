@@ -31,7 +31,7 @@ optimization_run.execute()
 - [Tutorials and examples](#tutorials-and-examples)
 - [Basic concepts](#basic-concepts)
 - [Optimization methods](#optimization-methods): [Grid Search](#grid-search), [Random Search](#random-search), [User-Defined Samples](#user-defined-samples), [Particle Swarm Optimization](#particle-swarm-optimization), [Adaptive Particle Swarm Optimization](#adaptive-particle-swarm-optimization), [FST-PSO](#fst-pso), [Genetic Algorithm](#genetic-algorithm), [CMA-ES](#cma-es), [Bayesian Optimization](#bayesian-optimization)
-- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
+- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [several simulations for each sample](#several-simulations-for-each-sample), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
 - [Output files](#output-files)
 - [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
 - [Postprocessing scripts](#postprocessing-scripts)
@@ -256,6 +256,7 @@ Provide one of these two functions. The result must be a real number. If it is `
 
 - `test_function`: Python function of the position `X`.
 - `simulation_postprocessing_function`: function without arguments, called inside the folder of each simulation when it ends. It reads the results and returns the value to maximize, e.g. the average energy of the particles.
+- `cases_for_each_sample`: optional, if more than one simulation is necessary to compute `f(X)`. See [Several simulations for each sample](#several-simulations-for-each-sample).
 - `use_test_function`: optional: `True` to use `test_function`, `False` to use `simulation_postprocessing_function`. By default, it is deduced from the function that is provided.
 
 ### Simulations
@@ -281,6 +282,35 @@ The namelist must be a Python file that uses this dictionary. If your simulation
 
 The best simulation found until now is always available through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
 
+### Several simulations for each sample
+Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters:
+
+- `cases_for_each_sample`: list of dictionaries, one for each case, with the same parameters. For example, `[{"focus_position":-1.},{"focus_position":0.},{"focus_position":1.}]`.
+- `case_postprocessing_function`: function without arguments, called inside the folder of each case when its simulation ends. It returns the result of the case: a number, or a list, array etc. with several numbers.
+- `postprocessing_function_combining_multiple_cases`: function that receives the list of the results, in the order of `cases_for_each_sample`, and returns the value of `f(X)` to maximize. It is called inside the folder of the sample.
+
+`simulation_postprocessing_function` is not used. For example, to reproduce a trend measured in an experiment:
+```python
+def case_postprocessing_function():
+    return np.loadtxt("beam_energy.txt")
+
+def compare_with_experiment(results):
+    difference = np.array(results)-measured_energies
+    return -np.mean(difference**2)
+```
+The minus sign is necessary because ``:Discoveri`` searches for a maximum.
+
+In the namelist, the dictionary `configuration` contains the parameters of `X` and those of the case:
+```python
+configuration = { 'density':3.2, 'focus_position':-1.0 }
+```
+
+The folder of a sample, e.g. `Config_id_0000012`, contains a folder for each case: `case_1`, `case_2` etc. In `optimization_history.csv` there is one row for each sample. `maximum_number_of_simulations_in_parallel` is the number of cases that run at the same time.
+
+If a case fails, only its simulation can be launched again, in a new folder, e.g. `case_2_attempt_2`. If it still fails, the entire sample is considered failed, and its cases that are not launched yet are skipped.
+
+The cases can also be used with a `test_function`. It is called once for each case, with two arguments: the position `X` and the dictionary of the case. In this case, `case_postprocessing_function` is not necessary.
+
 ### Failed simulations
 A simulation is considered failed if:
 - the command to launch it returns an error;
@@ -304,7 +334,7 @@ These rules are also used with `test_function`, if its result is `nan` or infini
 
 ### Output on the screen and in the files
 - `print_output` (default: `True`): if `False`, only the warnings and the errors are printed. The files with the results are always written. It is useful when a script launches many optimization runs, e.g. to compute an average.
-- `iterations_between_prints` (default: `1`): number of iterations between two prints. In a printed iteration, each function value is printed as soon as it is available, and the best case at the end. The last iteration is always printed.
+- `iterations_between_prints` (default: `1`): number of iterations between two prints. In a printed iteration, each function value is printed as soon as it is available, and the best sample at the end. The last iteration is always printed.
 - `print_samples_coordinates` (default: `False`): if `True`, the position of each sample is printed too.
 - `iterations_between_outputs` (default: `1`): number of iterations between two dumps of `optimizer_history.npz`, which is necessary to restart from a given iteration. The results in `optimization_history.csv` are always written as soon as they are available.
 
@@ -348,7 +378,7 @@ If no parameter changes, the results are the same of an optimization run without
 
 The parameters that can change are:
 - `number_of_iterations`: it includes the iterations of the previous run.
-- `search_interval`: the previous samples outside the new search interval are not used to find the best case. In the variants of Particle Swarm Optimization, the particles outside the new search interval are moved to its boundary. The surrogate model of `"Bayesian Optimization"` still uses all the samples.
+- `search_interval`: the previous samples outside the new search interval are not used to find the best sample. In the variants of Particle Swarm Optimization, the particles outside the new search interval are moved to its boundary. The surrogate model of `"Bayesian Optimization"` still uses all the samples.
 - the hyperparameters of the optimizer, except `use_multiple_swarms` and `subswarm_size`. A warning is printed if a hyperparameter has an effect only at the start of an optimization.
 - `random_seed`: a different value gives a different continuation. If it is omitted or unchanged, the sequence of random numbers of the previous run continues.
 - `number_of_samples_per_iteration`: only for `"Random Search"`, `"Bayesian Optimization"`, `"Genetic Algorithm"` and `"CMA-ES"`.

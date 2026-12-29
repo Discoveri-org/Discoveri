@@ -2,8 +2,9 @@
 ##### Purpose     : definition of the class that prepares, launches and checks the simulations
 
 import os,shutil
+import numpy as np
 
-from .generalUtilities import getConfigurationName
+from .generalUtilities import getConfigurationName,getCaseName
 
 class jobManager:
     def __init__(self, \
@@ -65,29 +66,37 @@ class jobManager:
             if ("# Configuration to simulate" not in file.read()):
                 raise ValueError("the namelist "+self.path_input_namelist+" must contain a line with '# Configuration to simulate'.")
 
-    def prepareOneSimulationDirectory(self,configuration_id,position,attempt):
+    def prepareOneSimulationDirectory(self,configuration_id,position,attempt,index_case,parameters_case):
         # create the directory of the simulation and copy its files
-        directory = os.path.join(self.starting_directory,getConfigurationName(configuration_id,attempt))
+        if (index_case is None):
+            directory = os.path.join(self.starting_directory,getConfigurationName(configuration_id,attempt))
+        else: # the simulations of the same sample are in the same directory
+            directory = os.path.join(self.starting_directory,getConfigurationName(configuration_id),getCaseName(index_case,attempt))
         os.makedirs(directory)
         os.chdir(directory)
         for path_file in [self.path_executable,self.path_submission_script,self.path_input_namelist,self.path_second_submission_script]:
             if (path_file!=""):
                 shutil.copy(path_file,directory)
         # write in the namelist the configuration to simulate
-        self.writeConfigurationDictionaryInNamelist(self.generateConfigurationToWriteOnNamelist(position))
+        self.writeConfigurationDictionaryInNamelist(self.generateConfigurationToWriteOnNamelist(position,parameters_case))
         return directory
 
-    def launchSimulation(self,configuration_id,position,attempt=1):
+    def launchSimulation(self,configuration_id,position,attempt=1,index_case=None,parameters_case={}):
         # each new attempt has its own directory, because the job of the previous one could still be running
-        directory = self.prepareOneSimulationDirectory(configuration_id,position,attempt)
+        directory = self.prepareOneSimulationDirectory(configuration_id,position,attempt,index_case,parameters_case)
         exit_code = os.system(self.command_to_launch_jobs)
         # go back to the starting directory
         os.chdir(self.starting_directory)
         return directory,exit_code
 
-    def generateConfigurationToWriteOnNamelist(self,position):
+    def generateConfigurationToWriteOnNamelist(self,position,parameters_case):
         # line of the namelist with the dictionary of the parameters and their values
         parameters = ["'"+name+"':"+str(value) for name,value in zip(self.input_parameters_names,position)]
+        # parameters that depend on the case, if there are several simulations for each sample
+        for name,value in parameters_case.items():
+            if isinstance(value,(np.generic,np.ndarray)):
+                value  = value.tolist()
+            parameters.append("'"+name+"':"+repr(value))
         return "configuration = { "+", ".join(parameters)+" }"
 
     def writeConfigurationDictionaryInNamelist(self,line_to_write_in_namelist):

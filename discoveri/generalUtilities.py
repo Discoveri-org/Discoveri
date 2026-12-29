@@ -52,6 +52,13 @@ def getConfigurationName(configuration_id,attempt=1):
         configuration_name = configuration_name+"_attempt_"+str(attempt)
     return configuration_name
 
+def getCaseName(index_case,attempt=1):
+    # name of the directory of a case, if there are several simulations for each sample. The first case is case_1
+    case_name = "case_"+str(index_case+1)
+    if (attempt>1):
+        case_name = case_name+"_attempt_"+str(attempt)
+    return case_name
+
 def getNameOfLastAttempt(directory,configuration_id):
     # name of the directory of the last attempt of a simulation, inside the directory of an optimization run
     attempt = 1

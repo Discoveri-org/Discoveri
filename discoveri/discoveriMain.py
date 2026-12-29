@@ -45,7 +45,8 @@ class optimizationRun:
                  iterations_between_prints=1,print_samples_coordinates=False,restart_from=None,restart_iteration=None,
                  maximum_number_of_simulations_in_parallel=None,print_output=True,
                  stop_if_a_simulation_fails=False,number_of_new_attempts_for_failed_simulation=0,
-                 word_marking_error_in_log_file=None,name_error_file_simulations=None,maximum_duration_of_simulation_before_failed_label=None,**kwargs):
+                 word_marking_error_in_log_file=None,name_error_file_simulations=None,maximum_duration_of_simulation_before_failed_label=None,
+                 cases_for_each_sample=None,case_postprocessing_function=None,postprocessing_function_combining_multiple_cases=None,**kwargs):
 
         self.print_output                = print_output
         setPrintOutput(self.print_output)
@@ -93,6 +94,21 @@ class optimizationRun:
             if (len(positions_outside)>0):
                 raise ValueError("the position "+str(positions_outside[0].tolist())+" is outside search_interval.")
 
+        # several simulations, or calls of the test function, for each sample
+        if (cases_for_each_sample is None):
+            if ( (case_postprocessing_function is not None) or (postprocessing_function_combining_multiple_cases is not None) ):
+                raise ValueError("case_postprocessing_function and postprocessing_function_combining_multiple_cases can be used only if cases_for_each_sample is provided.")
+        else:
+            cases_for_each_sample = self.checkCases(cases_for_each_sample,input_parameters_names)
+            if (postprocessing_function_combining_multiple_cases is None):
+                raise ValueError("with cases_for_each_sample, postprocessing_function_combining_multiple_cases must be provided.")
+            if (simulation_postprocessing_function is not None):
+                raise ValueError("with cases_for_each_sample, use case_postprocessing_function instead of simulation_postprocessing_function.")
+            if ( (test_function is None) and (case_postprocessing_function is None) ):
+                raise ValueError("with cases_for_each_sample, provide test_function or case_postprocessing_function.")
+            # function called for each simulation
+            simulation_postprocessing_function = case_postprocessing_function
+
         # the function to optimize is the one provided by the user
         if (use_test_function is None):
             if ( (test_function is not None) and (simulation_postprocessing_function is not None) ):
@@ -120,6 +136,8 @@ class optimizationRun:
                                             "search_interval":np.asarray(search_interval,dtype=float).tolist(),
                                             "number_of_samples_per_iteration":number_of_samples_per_iteration,"number_of_iterations":number_of_iterations,
                                             "random_seed":random_seed,"hyperparameters":kwargs,"restart_from":"","restart_iteration":0}
+        if (cases_for_each_sample is not None):
+            self.parameters["cases_for_each_sample"] = cases_for_each_sample
         self.parameters                  = json.loads(json.dumps(self.parameters,default=convertArrayToList))
 
         # read the results of the previous run
@@ -170,6 +188,8 @@ class optimizationRun:
         self.evaluation_manager = evaluationManager( test_function = test_function, \
                                   simulation_postprocessing_function = simulation_postprocessing_function, \
                                   job_manager = self.job_manager, \
+                                  cases_for_each_sample = cases_for_each_sample, \
+                                  postprocessing_function_combining_multiple_cases = postprocessing_function_combining_multiple_cases, \
                                   time_to_wait_for_iteration_results = time_to_wait_for_iteration_results, \
                                   maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel, \
                                   number_of_new_attempts_for_failed_simulation = number_of_new_attempts_for_failed_simulation, \
@@ -262,6 +282,19 @@ class optimizationRun:
             self.random_state_integers = list(self.previous_run.quantities["restart_random_state_integers"][0:self.previous_run.number_of_iterations])
             self.all_the_evaluations_failed = np.isinf(self.previous_run.worst_function_value)
             self.random_state_floats   = list(self.previous_run.quantities["restart_random_state_floats"  ][0:self.previous_run.number_of_iterations])
+
+    def checkCases(self,cases_for_each_sample,input_parameters_names):
+        # cases_for_each_sample is a list of dictionaries with the same keys
+        cases_for_each_sample = list(cases_for_each_sample)
+        if ( (len(cases_for_each_sample)==0) or any([isinstance(case,dict)==False for case in cases_for_each_sample]) ):
+            raise ValueError("cases_for_each_sample must be a list of dictionaries, e.g. [{'focus_position':-1.},{'focus_position':1.}].")
+        for case in cases_for_each_sample:
+            if (set(case)!=set(cases_for_each_sample[0])):
+                raise ValueError("all the dictionaries of cases_for_each_sample must contain the same parameters.")
+            for name in case:
+                if (name in input_parameters_names):
+                    raise ValueError("the parameter "+str(name)+" is both in input_parameters_names and in cases_for_each_sample.")
+        return cases_for_each_sample
 
     def getQuantitiesToSave(self):
         # quantities of the optimizer, and quantities needed only to restart

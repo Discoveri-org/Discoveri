@@ -13,10 +13,8 @@ class functionEvaluation:
         self.position         = position.copy()   # values of the parameters
         self.status           = "waiting"         # "waiting", "running", "finished" or "failed"
         self.function_value   = None              # result, available when the status is "finished". It is nan if the status is "failed"
-        self.directory        = None              # directory of the simulation, if the function is the result of a simulation
-        self.attempt          = 1                 # number of times that the simulation was launched
-        self.time_start       = None              # time when the log file of the simulation was found for the first time
         self.failure_reason   = ""                # explanation of the failure, if the status is "failed"
+        self.cases            = []                # simulations necessary for this evaluation, if any
 
     def setResult(self,function_value):
         # an evaluation without a finite result is considered failed
@@ -32,13 +30,36 @@ class functionEvaluation:
         self.status         = "failed"
         self.failure_reason = failure_reason
 
+class simulationCase:
+    # One of the simulations necessary to evaluate the function at a given position.
+    # Without cases_for_each_sample, each evaluation has only one case, without additional parameters
+    def __init__(self,evaluation,index_case,parameters):
+        self.evaluation       = evaluation        # evaluation to which the case belongs
+        self.index_case       = index_case        # index of the case, None if the evaluation has only one case
+        self.parameters       = parameters        # dictionary of the parameters that depend on the case
+        self.status           = "waiting"         # "waiting", "running", "finished", "failed" or "skipped"
+        self.result           = None              # what the postprocessing function of the case returns
+        self.directory        = None              # directory of the simulation
+        self.attempt          = 1                 # number of times that the simulation was launched
+        self.time_start       = None              # time when the log file of the simulation was found for the first time
+        self.failure_reason   = ""                # explanation of the failure, if the status is "failed"
+
+    def setFailed(self,failure_reason):
+        self.status           = "failed"
+        self.failure_reason   = failure_reason
+
 class evaluationManager:
     def __init__(self,test_function=None,simulation_postprocessing_function=None,job_manager=None,
+                 cases_for_each_sample=None,postprocessing_function_combining_multiple_cases=None,
                  time_to_wait_for_iteration_results=1.,maximum_number_of_simulations_in_parallel=None,
                  number_of_new_attempts_for_failed_simulation=0,maximum_duration_of_simulation_before_failed_label=None):
 
         self.test_function                             = test_function
+        # function called in the directory of each simulation
         self.simulation_postprocessing_function        = simulation_postprocessing_function
+        # list of dictionaries with the parameters of each case, None if each evaluation has only one case
+        self.cases_for_each_sample                     = cases_for_each_sample
+        self.postprocessing_function_combining_multiple_cases = postprocessing_function_combining_multiple_cases
         self.job_manager                               = job_manager # None if the function to optimize is test_function
         self.time_to_wait_for_iteration_results        = time_to_wait_for_iteration_results
 
@@ -66,71 +87,127 @@ class evaluationManager:
 
     def evaluateTestFunction(self,evaluations):
         for evaluation in evaluations:
-            evaluation.setResult(self.test_function(evaluation.position.copy()))
+            if (self.cases_for_each_sample is None):
+                evaluation.setResult(self.test_function(evaluation.position.copy()))
+            else:
+                results = [self.test_function(evaluation.position.copy(),parameters.copy()) for parameters in self.cases_for_each_sample]
+                evaluation.setResult(self.postprocessing_function_combining_multiple_cases(results))
             if (evaluation.status=="failed"):
                 print("WARNING: evaluation "+str(evaluation.configuration_id)+" failed: "+evaluation.failure_reason+".",flush=True)
             yield evaluation
 
-    def evaluateWithSimulations(self,evaluations):
-        # the order in which the simulations finish is not known in advance
-        waiting_evaluations = list(evaluations)
-        running_evaluations = []
+    def createCases(self,evaluation):
+        if (self.cases_for_each_sample is None):
+            return [simulationCase(evaluation,None,{})]
+        return [simulationCase(evaluation,index_case,parameters) for index_case,parameters in enumerate(self.cases_for_each_sample)]
 
-        while (len(waiting_evaluations)+len(running_evaluations)>0):
+    def evaluateWithSimulations(self,evaluations):
+        for evaluation in evaluations:
+            evaluation.cases = self.createCases(evaluation)
+        # the order in which the simulations finish is not known in advance
+        waiting_cases = [case for evaluation in evaluations for case in evaluation.cases]
+        running_cases = []
+
+        while (len(waiting_cases)+len(running_cases)>0):
             # launch new simulations, without exceeding the maximum number in parallel
-            while ( (len(waiting_evaluations)>0) and (len(running_evaluations)<self.maximum_number_of_simulations_in_parallel) ):
-                evaluation = waiting_evaluations.pop(0)
-                self.launchSimulation(evaluation)
-                running_evaluations.append(evaluation)
+            while ( (len(waiting_cases)>0) and (len(running_cases)<self.maximum_number_of_simulations_in_parallel) ):
+                case = waiting_cases.pop(0)
+                self.launchSimulation(case)
+                running_cases.append(case)
             # periodically sleep and then check if the simulations finished
             time.sleep(self.time_to_wait_for_iteration_results)
-            # loop on a copy, because the finished evaluations are removed from the original
-            for evaluation in list(running_evaluations):
-                self.updateStatus(evaluation)
-                if (evaluation.status=="running"):
+            # loop on a copy, because the finished cases are removed from the original
+            for case in list(running_cases):
+                self.updateStatus(case)
+                if (case.status=="running"):
                     continue
-                running_evaluations.remove(evaluation)
-                if (evaluation.status=="failed"):
-                    warning = "WARNING: the simulation in "+evaluation.directory+" failed: "+evaluation.failure_reason+"."
-                    if (evaluation.attempt<=self.number_of_new_attempts_for_failed_simulation):
+                running_cases.remove(case)
+                if (case.status=="failed"):
+                    warning = "WARNING: the simulation in "+case.directory+" failed: "+case.failure_reason+"."
+                    if (case.attempt<=self.number_of_new_attempts_for_failed_simulation):
                         print(warning+" It will be launched again.",flush=True)
-                        evaluation.attempt = evaluation.attempt+1
-                        evaluation.status  = "waiting"
-                        waiting_evaluations.insert(0,evaluation)
+                        case.attempt = case.attempt+1
+                        case.status  = "waiting"
+                        waiting_cases.insert(0,case)
                         continue
                     print(warning,flush=True)
-                yield evaluation
+                    # the evaluation is failed too: its cases that are still waiting are not necessary
+                    for other_case in case.evaluation.cases:
+                        if (other_case.status=="waiting"):
+                            other_case.status = "skipped"
+                            waiting_cases.remove(other_case)
+                if any([other_case.status in ["waiting","running"] for other_case in case.evaluation.cases]):
+                    continue
+                self.combineCases(case.evaluation)
+                yield case.evaluation
 
-    def launchSimulation(self,evaluation):
-        evaluation.time_start          = None
-        evaluation.status              = "running"
-        evaluation.directory,exit_code = self.job_manager.launchSimulation(evaluation.configuration_id,evaluation.position,evaluation.attempt)
+    def launchSimulation(self,case):
+        case.evaluation.status   = "running"
+        case.time_start          = None
+        case.status              = "running"
+        case.directory,exit_code = self.job_manager.launchSimulation(case.evaluation.configuration_id,case.evaluation.position,case.attempt,case.index_case,case.parameters)
         if (exit_code!=0):
-            evaluation.setFailed("the command to launch it returned an error")
+            case.setFailed("the command to launch it returned an error")
 
-    def updateStatus(self,evaluation):
-        # check if a running simulation has finished or failed. If it has finished, compute the function value
-        if (evaluation.status=="failed"): # it could not be launched
+    def updateStatus(self,case):
+        # check if a running simulation has finished or failed. If it has finished, postprocess it
+        if (case.status=="failed"): # it could not be launched
             return
-        status_simulation = self.job_manager.getStatusOfSimulation(evaluation.directory)
+        status_simulation = self.job_manager.getStatusOfSimulation(case.directory)
         if (status_simulation=="finished"):
-            self.postprocessSimulation(evaluation)
+            self.postprocessSimulation(case)
         elif (status_simulation=="failed"):
-            evaluation.setFailed("its file "+self.job_manager.name_error_file_simulations+" contains '"+self.job_manager.word_marking_error_in_log_file+"'")
+            case.setFailed("its file "+self.job_manager.name_error_file_simulations+" contains '"+self.job_manager.word_marking_error_in_log_file+"'")
         elif (status_simulation=="running"):
             # the duration does not include the time spent waiting in the queue of a cluster, without a log file
-            if (evaluation.time_start is None):
-                evaluation.time_start = time.time()
-            if (time.time()-evaluation.time_start>self.maximum_duration_of_simulation_before_failed_label):
-                evaluation.setFailed("it did not finish in "+str(self.maximum_duration_of_simulation_before_failed_label)+" s")
+            if (case.time_start is None):
+                case.time_start = time.time()
+            if (time.time()-case.time_start>self.maximum_duration_of_simulation_before_failed_label):
+                case.setFailed("it did not finish in "+str(self.maximum_duration_of_simulation_before_failed_label)+" s")
 
-    def postprocessSimulation(self,evaluation):
-        # the postprocessing function provided by the user is called inside the directory of the simulation
-        os.chdir(evaluation.directory)
+    def callInDirectory(self,function,arguments,directory):
+        # call a function provided by the user inside a directory. If it stops with an error, describe it
+        os.chdir(directory)
         try:
-            evaluation.setResult(self.simulation_postprocessing_function())
+            return function(*arguments),""
         except Exception as error:
             line_of_error = traceback.extract_tb(error.__traceback__)[-1]
-            evaluation.setFailed("error in its postprocessing, "+type(error).__name__+": "+str(error)+" ("+line_of_error.filename+", line "+str(line_of_error.lineno)+")")
+            return None,type(error).__name__+": "+str(error)+" ("+line_of_error.filename+", line "+str(line_of_error.lineno)+")"
         finally:
             os.chdir(self.job_manager.starting_directory)
+
+    def postprocessSimulation(self,case):
+        case.result,error = self.callInDirectory(self.simulation_postprocessing_function,[],case.directory)
+        if (error!=""):
+            case.setFailed("error in its postprocessing, "+error)
+        elif (self.isFinite(case.result)==False):
+            name_result = "function value" if (case.index_case is None) else "result of the case"
+            case.setFailed("the "+name_result+" is "+str(case.result))
+        else:
+            case.status   = "finished"
+
+    def isFinite(self,result):
+        # the result of a case can be any object: if it does not contain only numbers, it is not checked
+        try:
+            return bool(np.all(np.isfinite(np.asarray(result,dtype=float))))
+        except (TypeError,ValueError):
+            return True
+
+    def combineCases(self,evaluation):
+        # compute the function value from the results of the cases
+        for case in evaluation.cases:
+            if (case.status=="failed"):
+                evaluation.setFailed("the simulation in "+case.directory+" failed, "+case.failure_reason)
+                return
+        if (self.cases_for_each_sample is None):
+            function_value,error = self.callInDirectory(float,[evaluation.cases[0].result],evaluation.cases[0].directory)
+        else:
+            directory_evaluation = os.path.dirname(evaluation.cases[0].directory)
+            results              = [case.result for case in evaluation.cases]
+            function_value,error = self.callInDirectory(self.postprocessing_function_combining_multiple_cases,[results],directory_evaluation)
+        if (error==""):
+            evaluation.setResult(function_value)
+        else:
+            evaluation.setFailed("error in the calculation of its function value, "+error)
+        if (evaluation.status=="failed"):
+            print("WARNING: evaluation "+str(evaluation.configuration_id)+" failed: "+evaluation.failure_reason+".",flush=True)

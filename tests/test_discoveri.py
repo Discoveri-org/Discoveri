@@ -260,7 +260,7 @@ def test_restart_with_different_parameters(tmp_path,optimization_method,number_o
     for name,interval in zip(input_parameters_names,new_search_interval):
         assert new[name].between(interval[0],interval[1]).all()
         is_inside            = is_inside & history[name].between(interval[0],interval[1])
-    # the optimum is the best case in the new search interval
+    # the optimum is the best sample in the new search interval
     assert np.isclose(optimization_run.optimizer.optimum_function_value,history["function_value"][is_inside].max())
     assert np.isclose(optimization_run.output_manager.best_function_value,history["function_value"][is_inside].max())
     runScript(os.path.join(path_discoveri,"postprocessing_scripts","readAndPlotOptimizationHistory.py"),tmp_path/"run_2")
@@ -423,6 +423,74 @@ print("END")
     parameters["command_to_launch_jobs"] = "exit 1"
     with pytest.raises(RuntimeError):
         createOptimizationRun(starting_directory="run_2",positions=[[0.]]*5,**parameters).execute()
+
+def lineWithCases(position,case):
+    # straight line, computed at the value of t given by the case
+    return position[0]*case["t"]+position[1]
+
+def compareWithMeasurements(results):
+    # the line that reproduces these values has position = [2,13]
+    return -np.mean((np.array(results)-np.array([13.,15.,17.]))**2)
+
+cases_line                   = [{"t":0.},{"t":1.},{"t":2.}]
+
+def test_cases_with_test_function(tmp_path):
+    os.chdir(tmp_path)
+    optimization_run         = createOptimizationRun(optimization_method="CMA-ES",search_interval=search_interval,test_function=lineWithCases,
+                                                     cases_for_each_sample=cases_line,postprocessing_function_combining_multiple_cases=compareWithMeasurements,
+                                                     number_of_samples_per_iteration=10,number_of_iterations=30,random_seed=1)
+    optimization_run.execute()
+    assert len(pd.read_csv("optimization_history.csv"))==300
+    assert np.allclose(optimization_run.optimizer.optimum_position,[2.,13.],atol=1.e-2)
+
+@pytest.mark.parametrize("parameters",[{"cases_for_each_sample":[]},{"cases_for_each_sample":[1.,2.]},{"cases_for_each_sample":[{"t":1.},{"u":1.}]},
+                                       {"cases_for_each_sample":[{"x":1.}]},{"postprocessing_function_combining_multiple_cases":None},
+                                       {"simulation_postprocessing_function":readResult},{"cases_for_each_sample":None}])
+def test_wrong_cases(tmp_path,parameters):
+    default_parameters       = {"optimization_method":"Random Search","search_interval":search_interval,"input_parameters_names":input_parameters_names,
+                                "test_function":lineWithCases,"cases_for_each_sample":cases_line,"starting_directory":str(tmp_path),
+                                "postprocessing_function_combining_multiple_cases":compareWithMeasurements}
+    with pytest.raises(ValueError):
+        createOptimizationRun(**{**default_parameters,**parameters})
+
+def test_cases_with_simulations(tmp_path,capsys):
+    # with x=3, the second case always fails; with x=1, it fails only the first time
+    namelist                 = """import os,sys
+# Configuration to simulate
+x,y,t = configuration['x'],configuration['y'],configuration['t']
+if (t==1. and (x==3. or (x==1. and "attempt" not in os.getcwd()))): sys.exit("ERROR: the simulation failed")
+open("result.txt","w").write(repr(x*t+y))
+print("END")
+"""
+    prepareSimulationFiles(tmp_path)
+    with open(tmp_path/"namelist.py","w") as file:
+        file.write(namelist)
+    os.chdir(tmp_path)
+    parameters               = {"optimization_method":"User-Defined Samples","positions":[[1.,13.],[2.,13.],[3.,13.]],"input_parameters_names":["x","y"],
+                                "number_of_samples_per_iteration":1,
+                                "cases_for_each_sample":cases_line,"case_postprocessing_function":readResult,
+                                "postprocessing_function_combining_multiple_cases":compareWithMeasurements,
+                                "command_to_launch_jobs":"sh launch.sh","path_submission_script":"launch.sh","path_input_namelist":"namelist.py",
+                                "name_input_namelist":"namelist.py","name_log_file_simulations":"simulation.log","word_marking_end_of_simulation_in_log_file":"END",
+                                "word_marking_error_in_log_file":"ERROR","number_of_new_attempts_for_failed_simulation":1,
+                                "maximum_number_of_simulations_in_parallel":1,"time_to_wait_for_iteration_results":0.1}
+    createOptimizationRun(starting_directory="run_1",**parameters).execute()
+    history                  = pd.read_csv("run_1/optimization_history.csv")
+    assert list(history["status"])==["finished","finished","failed"]
+    assert np.allclose(history["function_value"][0:2],[-5./3.,0.])
+
+    # one directory for each case. After the failure of a case, the following ones are not launched
+    getCases                 = lambda directory: sorted([name for name in os.listdir(directory) if name.startswith("case")])
+    assert getCases("run_1/Config_id_0000000")==["case_1","case_2","case_2_attempt_2","case_3"]
+    assert getCases("run_1/best_configuration")==["case_1","case_2","case_3"]
+    assert getCases("run_1/Config_id_0000002")==["case_1","case_2","case_2_attempt_2"]
+
+    # restart with the same cases
+    createOptimizationRun(starting_directory="run_2",restart_from="run_1",restart_iteration=2,**parameters).execute()
+    assert pd.read_csv("run_2/optimization_history.csv")["function_value"].equals(history["function_value"])
+    parameters["cases_for_each_sample"] = cases_line[0:2]
+    with pytest.raises(ValueError):
+        createOptimizationRun(starting_directory="run_3",restart_from="run_1",restart_iteration=2,**parameters)
 
 def runScript(path_script,directory):
     # run a script without opening the figures

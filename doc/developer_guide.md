@@ -11,7 +11,7 @@ The function `createOptimizationRun` creates an object of the class `optimizatio
 - **`optimizer`** (a class derived from `Optimizer`, file `optimizerClasses.py`): chooses the positions to explore, using the previous results. There is a class for each method, or family of methods.
 - **`evaluation_manager`** (class `evaluationManager`, file `evaluationManagerClass.py`): evaluates the function at these positions. It calls the Python function, or launches the simulations with `job_manager`, waits for their end and postprocesses them.
 - **`job_manager`** (class `jobManager`, file `jobManagerClass.py`): only if the function is the result of simulations. It prepares the folder of a simulation, launches it and checks if it has finished.
-- **`output_manager`** (class `outputManager`, file `outputManagerClass.py`): prints on the screen, writes the files with the results and remembers the best case.
+- **`output_manager`** (class `outputManager`, file `outputManagerClass.py`): prints on the screen, writes the files with the results and remembers the best sample.
 - **`previous_run`** (class `previousRun`, file `previousRunClass.py`): only for a restart. It reads the results of the previous run and checks which parameters changed.
 
 The optimizer, `evaluation_manager` and `output_manager` exchange objects of the class `functionEvaluation`, defined in `evaluationManagerClass.py`. Each of them is an evaluation of the function, and contains:
@@ -19,8 +19,10 @@ The optimizer, `evaluation_manager` and `output_manager` exchange objects of the
 - `status`: `"waiting"`, `"running"`, `"finished"` or `"failed"`
 - `function_value`: the result, when it is available
 - `configuration_id`, `iteration`, `isample`: number of the evaluation, its iteration and the index of its sample
-- `directory`, `attempt`: folder of the simulation, if any, and number of times that it was launched
+- `cases`: list of the simulations necessary for this evaluation, if any
 - `failure_reason`: explanation, if the evaluation failed
+
+Each simulation is an object of the class `simulationCase`, defined in the same file. It contains its `status`, its `directory`, the number of times that it was launched (`attempt`) and its `result`. Usually an evaluation has only one case. If the user provides `cases_for_each_sample`, it has several cases, and `evaluation_manager` combines their results in one function value. The optimizer does not know the cases.
 
 The file `generalUtilities.py` contains functions used by more than one class.
 

@@ -81,6 +81,8 @@ class previousRun:
         for name in fixed_parameters:
             if (parameters[name]!=previous_parameters[name]):
                 raise ValueError(name+" cannot change at restart with "+previous_parameters["optimization_method"]+".")
+        if (parameters.get("cases_for_each_sample")!=previous_parameters.get("cases_for_each_sample")):
+            raise ValueError("cases_for_each_sample cannot change at restart.")
         hyperparameters             = parameters["hyperparameters"]
         previous_hyperparameters    = previous_parameters["hyperparameters"]
         for name in ["use_multiple_swarms","subswarm_size"]:

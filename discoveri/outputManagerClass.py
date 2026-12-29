@@ -25,12 +25,12 @@ class outputManager:
         self.first_configuration_id          = 0
         self.previous_run                    = None
 
-        # best case found until now
+        # best sample found until now
         self.best_function_value             = float('-inf')
         self.best_position                   = None
         self.best_configuration_id           = None
         self.best_iteration                  = None
-        self.best_case_changed               = False # True if the best case changed after the last time it was printed
+        self.best_sample_changed             = False # True if the best sample changed after the last time it was printed
 
         self.width_line                      = 78
         self.width_names                     = max([len(name) for name in self.input_parameters_names+["function_value"]])
@@ -55,12 +55,12 @@ class outputManager:
         self.number_of_evaluations  = len(previous_run.rows)
         self.number_of_failed_evaluations = sum([row[-2]=="failed" for row in previous_run.rows])
 
-        # find the best case, without the positions outside the search interval
+        # find the best sample, without the positions outside the search interval
         for row in previous_run.rows:
             position                = np.array(row[3:-3],dtype=float)
             function_value          = float(row[-3])
             if ( optimizer.search_space_manager.isInside(position.reshape(1,-1))[0] and (function_value>self.best_function_value) ):
-                self.updateBestCase(int(row[0]),int(row[1])-1,position,function_value)
+                self.updateBestSample(int(row[0]),int(row[1])-1,position,function_value)
 
     def copyResultsOfPreviousRun(self):
         self.printLine(" Restart from iteration "+str(self.first_iteration)+" of "+self.previous_run.directory)
@@ -77,12 +77,12 @@ class outputManager:
                 os.symlink(os.path.relpath(previous_folder,os.path.realpath(self.starting_directory)),os.path.join(self.starting_directory,configuration_name))
             self.updateLinkToBestConfiguration()
 
-    def updateBestCase(self,configuration_id,iteration,position,function_value):
+    def updateBestSample(self,configuration_id,iteration,position,function_value):
         self.best_function_value   = function_value
         self.best_position         = np.array(position)
         self.best_configuration_id = configuration_id
         self.best_iteration        = iteration
-        self.best_case_changed     = True
+        self.best_sample_changed   = True
 
     def printLine(self,line=""):
         # the text is written immediately, also when the output is redirected to a file
@@ -136,7 +136,7 @@ class outputManager:
         self.number_of_evaluations += 1
 
         if (evaluation.function_value>self.best_function_value):
-            self.updateBestCase(evaluation.configuration_id,evaluation.iteration,evaluation.position,evaluation.function_value)
+            self.updateBestSample(evaluation.configuration_id,evaluation.iteration,evaluation.position,evaluation.function_value)
             if (self.use_test_function==False):
                 self.updateLinkToBestConfiguration()
 
@@ -152,7 +152,7 @@ class outputManager:
         except OSError as error:
             self.printLine("WARNING: the link best_configuration could not be updated ("+str(error)+").")
 
-    def printBestCase(self):
+    def printBestSample(self):
         self.printQuantity("function_value","{:.6g}".format(self.best_function_value),number_of_spaces=3)
         if (self.use_test_function==True):
             self.printQuantity("configuration",getConfigurationName(self.best_configuration_id),number_of_spaces=3)
@@ -162,13 +162,13 @@ class outputManager:
 
     def printEndOfIteration(self,iteration):
         if (self.isIterationToPrint(iteration) and (self.best_position is not None)):
-            title = " Best case up to iteration "+str(iteration+1)
-            if (self.best_case_changed==True):
+            title = " Best sample up to iteration "+str(iteration+1)
+            if (self.best_sample_changed==True):
                 title = title+"  (NEW)"
             self.printLine()
             self.printLine(title)
-            self.printBestCase()
-            self.best_case_changed = False
+            self.printBestSample()
+            self.best_sample_changed = False
 
     def writeRowInHistoryFile(self,row,mode):
         with open(self.name_history_file,mode,newline="") as history_file:
@@ -187,6 +187,6 @@ class outputManager:
             number_of_evaluations += " ("+str(self.number_of_failed_evaluations)+" failed)"
         self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+number_of_evaluations+" | "+self.elapsedTimeToPrint())
         if (self.best_position is not None):
-            self.printLine(" Best case, found at iteration "+str(self.best_iteration+1))
-            self.printBestCase()
+            self.printLine(" Best sample, found at iteration "+str(self.best_iteration+1))
+            self.printBestSample()
         self.printLine("="*self.width_line)
