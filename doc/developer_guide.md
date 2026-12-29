@@ -7,7 +7,7 @@ This guide explains how the code is organised, and how to add an optimization me
 The function `createOptimizationRun` creates an object of the class `optimizationRun`, which contains the other objects:
 
 - **`optimization_run`** (class `optimizationRun`, file `discoveriMain.py`): checks the parameters given by the user, creates the other objects and executes the iterations.
-- **`search_space_manager`** (class `searchSpaceManager`, file `searchSpaceManagerClass.py`): knows the names and the limits of the parameters to optimize. It draws random positions, checks if a position is inside the limits, and converts positions to normalized values and back.
+- **`search_space_manager`** (class `searchSpaceManager`, file `searchSpaceManagerClass.py`): knows the names and the limits of the parameters to optimize. It draws random positions, checks if a position is inside the limits, and converts positions to normalized values and back. If some parameters are discrete, it converts the internal positions of the optimizers to positions with the allowed values (see below).
 - **`optimizer`** (a class derived from `Optimizer`, file `optimizerClasses.py`): chooses the positions to explore, using the previous results. There is a class for each method, or family of methods.
 - **`evaluation_manager`** (class `evaluationManager`, file `evaluationManagerClass.py`): evaluates the function at these positions. It calls the Python function, or launches the simulations with `job_manager`, waits for their end and postprocesses them. If the function was already evaluated at the same position, it reuses the result.
 - **`job_manager`** (class `jobManager`, file `jobManagerClass.py`): only if the function is the result of simulations. It prepares the folder of a simulation, launches it and checks if it has finished.
@@ -16,6 +16,7 @@ The function `createOptimizationRun` creates an object of the class `optimizatio
 
 The optimizer, `evaluation_manager` and `output_manager` exchange objects of the class `functionEvaluation`, defined in `evaluationManagerClass.py`. Each of them is an evaluation of the function, and contains:
 - `position`: values of the parameters
+- `coordinates_to_write`: the same values, as they are written in the files (some of them can be integers)
 - `status`: `"waiting"`, `"running"`, `"finished"`, `"reused"` or `"failed"`
 - `function_value`: the result, when it is available
 - `configuration_id`, `iteration`, `isample`: number of the evaluation, its iteration and the index of its sample
@@ -25,6 +26,8 @@ The optimizer, `evaluation_manager` and `output_manager` exchange objects of the
 - `failure_reason`: explanation, if the evaluation failed
 
 Each simulation is an object of the class `simulationCase`, defined in the same file. It contains its `status`, its `directory`, the number of times that it was launched (`attempt`) and its `result`. Usually an evaluation has only one case. If the user provides `cases_for_each_sample`, it has several cases, and `evaluation_manager` combines their results in one function value. The optimizer does not know the cases.
+
+**Discrete parameters.** The optimizers always work with real numbers, called internal positions, inside `search_interval`. For a discrete parameter, `search_interval` is divided in equal parts, one for each allowed value. When the evaluations are prepared, `search_space_manager.getAllowedPositions` replaces each internal coordinate with the allowed value of its part. Thus, an optimizer does not need to know which parameters are discrete, and a small displacement is not cancelled by the rounding. The internal positions are saved in `optimizer_history.npz`, as `restart_internal_positions`. Without discrete parameters, internal positions and positions are identical.
 
 The file `generalUtilities.py` contains functions used by more than one class.
 
@@ -50,8 +53,9 @@ All the optimizers are derived from the class `Optimizer`:
 
 **Main attributes of an optimizer**
 - `samples`: list with the samples of the present iteration. Each sample has a `position`, and the best position that it has found: `optimum_position` and `optimum_function_value`.
-- `history_samples_positions_and_function_values`: array with all the results. Its dimensions are the iteration, the sample, and the coordinates followed by the function value.
-- `optimum_position`, `optimum_function_value`: best result until now.
+- `history_samples_positions_and_function_values`: array with all the results. Its dimensions are the iteration, the sample, and the coordinates (internal positions) followed by the function value.
+- `optimum_internal_position`, `optimum_function_value`: best result until now. Use this position to choose the new ones.
+- `optimum_position`: the same position, with the allowed values of the discrete parameters. It is the one to show to the user.
 - `iteration_number`: present iteration, starting from 0.
 - `failed_samples`: for each sample, `True` if its last evaluation failed. Usually a new optimizer does not need it, because the function values of the failed evaluations are already replaced.
 - `uses_previous_results`: `False` if the positions to explore do not depend on the results, as in Random Search.
@@ -95,7 +99,7 @@ class GaussianSearch(Optimizer):
         self.iteration_number = self.iteration_number+1
         width                 = self.normalized_width*self.search_space_manager.search_interval_size
         for sample in self.samples:
-            new_position       = np.random.normal(self.optimum_position,width)
+            new_position       = np.random.normal(self.optimum_internal_position,width)
             sample.position[:] = self.search_space_manager.moveInside(new_position)
 ```
 

@@ -47,7 +47,7 @@ class optimizationRun:
                  stop_if_a_simulation_fails=False,number_of_new_attempts_for_failed_simulation=0,
                  word_marking_error_in_log_file=None,name_error_file_simulations=None,maximum_duration_of_simulation_before_failed_label=None,
                  cases_for_each_sample=None,case_postprocessing_function=None,postprocessing_function_combining_multiple_cases=None,
-                 reuse_results_of_identical_samples=None,**kwargs):
+                 reuse_results_of_identical_samples=None,discrete_inputs_and_allowed_values=None,**kwargs):
 
         self.print_output                = print_output
         setPrintOutput(self.print_output)
@@ -70,6 +70,10 @@ class optimizationRun:
                 raise ValueError("positions contains values that are not finite.")
             if (search_interval is None):
                 search_interval = [[np.min(positions[:,idim]),np.max(positions[:,idim])] for idim in range(0,positions.shape[1])]
+                # for the discrete inputs, include all their allowed values
+                for idim,name in enumerate(input_parameters_names[0:positions.shape[1]]):
+                    if ( (discrete_inputs_and_allowed_values is not None) and (name in discrete_inputs_and_allowed_values) ):
+                        search_interval[idim] = [min(discrete_inputs_and_allowed_values[name]),max(discrete_inputs_and_allowed_values[name])]
             if (len(search_interval)!=positions.shape[1]):
                 raise ValueError("positions contains "+str(positions.shape[1])+" parameters, but search_interval contains "+str(len(search_interval))+" intervals.")
             if (number_of_samples_per_iteration is None):
@@ -88,7 +92,8 @@ class optimizationRun:
             search_interval = [[0.,1.]]
 
         # names and limits of the parameters to optimize
-        self.search_space_manager        = searchSpaceManager(search_interval,number_of_dimensions=number_of_dimensions,input_parameters_names=input_parameters_names)
+        self.search_space_manager        = searchSpaceManager(search_interval,number_of_dimensions=number_of_dimensions,input_parameters_names=input_parameters_names, \
+                                                                       discrete_inputs_and_allowed_values=discrete_inputs_and_allowed_values)
         input_parameters_names           = self.search_space_manager.input_parameters_names
         if (optimization_method == "User-Defined Samples"):
             positions_outside            = positions[self.search_space_manager.isInside(positions)==False]
@@ -139,6 +144,8 @@ class optimizationRun:
                                             "random_seed":random_seed,"hyperparameters":kwargs,"restart_from":"","restart_iteration":0}
         if (cases_for_each_sample is not None):
             self.parameters["cases_for_each_sample"] = cases_for_each_sample
+        if (self.search_space_manager.has_discrete_inputs==True):
+            self.parameters["discrete_inputs_and_allowed_values"] = {name:values for name,values in zip(input_parameters_names,self.search_space_manager.allowed_values) if (values is not None)}
         self.parameters                  = json.loads(json.dumps(self.parameters,default=convertArrayToList))
 
         # read the results of the previous run
@@ -150,6 +157,7 @@ class optimizationRun:
             if (os.path.realpath(self.previous_run.directory)==os.path.realpath(self.starting_directory)):
                 raise ValueError("restart_from and starting_directory must be different: the results of the previous run are not modified.")
             self.previous_run.checkParameters(self.parameters)
+            self.previous_run.useInternalPositions(self.search_space_manager,self.parameters)
             self.parameters["restart_from"]      = self.previous_run.directory
             self.parameters["restart_iteration"] = self.previous_run.number_of_iterations
             # continue the sequence of random numbers of the previous run, unless a new seed is provided
@@ -320,6 +328,9 @@ class optimizationRun:
         quantities["restart_parameters"]            = json.dumps(self.parameters)
         quantities["restart_random_state_integers"] = np.array(self.random_state_integers)
         quantities["restart_random_state_floats"]   = np.array(self.random_state_floats)
+        if (self.search_space_manager.has_discrete_inputs==True):
+            number_of_completed_iterations          = len(self.random_state_integers)
+            quantities["restart_internal_positions"]= self.optimizer.history_samples_positions_and_function_values[0:number_of_completed_iterations,:,0:self.search_space_manager.number_of_dimensions]
         return quantities
 
     def execute(self):

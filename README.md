@@ -31,7 +31,7 @@ optimization_run.execute()
 - [Tutorials and examples](#tutorials-and-examples)
 - [Basic concepts](#basic-concepts)
 - [Optimization methods](#optimization-methods): [Grid Search](#grid-search), [Random Search](#random-search), [User-Defined Samples](#user-defined-samples), [Particle Swarm Optimization](#particle-swarm-optimization), [Adaptive Particle Swarm Optimization](#adaptive-particle-swarm-optimization), [FST-PSO](#fst-pso), [Genetic Algorithm](#genetic-algorithm), [CMA-ES](#cma-es), [Bayesian Optimization](#bayesian-optimization)
-- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [several simulations for each sample](#several-simulations-for-each-sample), [identical samples](#identical-samples), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
+- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [several simulations for each sample](#several-simulations-for-each-sample), [discrete inputs](#discrete-inputs), [identical samples](#identical-samples), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
 - [Output files](#output-files)
 - [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
 - [Postprocessing scripts](#postprocessing-scripts)
@@ -245,6 +245,7 @@ An input file imports the library with `from discoveri import createOptimization
 - `search_interval` (list of `[minimum,maximum]`, required): limits of the search space, with one interval for each dimension.
 - `number_of_samples_per_iteration` (integer, required): number of samples of each iteration, i.e. evaluations of `f(X)` at different positions.
 - `number_of_iterations` (integer, required): number of iterations. For Grid Search it can be omitted.
+- `discrete_inputs_and_allowed_values` (dictionary, default: `None`): parameters that are not real numbers. See [Discrete inputs](#discrete-inputs).
 - `input_parameters_names` (list of strings, default: `[]`): names of the parameters, used in the output files. They are necessary to launch simulations.
 - `number_of_dimensions` (integer, default: length of `search_interval`): number of parameters to optimize.
 - `random_seed` (integer, default: `None`): seed of the random number generators: two runs with the same parameters and the same `random_seed` explore the same positions. By default, each run is different.
@@ -315,6 +316,26 @@ The folder of a sample, e.g. `Config_id_0000012`, contains a folder for each cas
 If a case fails, only its simulation can be launched again, in a new folder, e.g. `case_2_attempt_2`. If it still fails, the entire sample is considered failed, and its cases that are not launched yet are skipped.
 
 The cases can also be used with a `test_function`. It is called once for each case, with two arguments: the position `X` and the dictionary of the case. In this case, `case_postprocessing_function` is not necessary.
+
+### Discrete inputs
+By default, the parameters are real numbers. Some of them can instead be discrete, i.e. have only some allowed values: for example, the number of laser pulses, or the focal length of a lens chosen from a catalogue. The other parameters remain real numbers:
+```python
+input_parameters_names             = ["number_of_pulses","focal_length_mm","plasma_density"]
+search_interval                    = [[1,8],[50,200],[1.e18,5.e18]]
+discrete_inputs_and_allowed_values = {"number_of_pulses":range(1,9),
+                                      "focal_length_mm" :[50,75,100,200]}
+```
+Note that `range(1,9)` contains the integers from 1 to 8.
+
+- `discrete_inputs_and_allowed_values` (default: `None`): dictionary with the names of the discrete parameters and the list of their allowed values. The values must be numbers inside the `search_interval`, also negative, in any order.
+
+In `f(X)`, in the namelists and in the output files, a discrete parameter always has one of its allowed values. If they are written as integers, they are integers in the namelists, thus they can be used e.g. in `range`. For a `test_function`, instead, `X` is an array of real numbers: if necessary, convert them with `int`.
+
+**How it works.** The optimizers work with real numbers. The `search_interval` of a discrete parameter is divided in equal parts, one for each allowed value, and all the numbers of a part give the same value. For example, with the four focal lengths above, the numbers from 50 to 87.5 give 50 mm, those from 87.5 to 125 give 75 mm. In this way, all the values have the same probability in a random search, also if their distances are different. This method needs an order between the values: it is not suited to categories, e.g. the type of a gas.
+
+If all the parameters are discrete, the same sample is often chosen several times: its result is [reused](#identical-samples). If the number of combinations is small, evaluate all of them with [Grid Search](#grid-search), using the number of allowed values in `samples_per_dimension`.
+
+The arrays in `optimizer_history.npz`, e.g. `velocity` or `mean`, and `max_speed` refer to the real numbers used by the optimizer.
 
 ### Identical samples
 Sometimes an optimizer chooses a position where the function was already evaluated, e.g. at the boundary of the search interval. By default, ``:Discoveri`` does not evaluate the function again, and no simulation is launched: the sample receives the result of the previous one. The positions must be exactly the same. After a restart, the results of the previous run are reused too.
@@ -393,6 +414,7 @@ If no parameter changes, the results are the same of an optimization run without
 The parameters that can change are:
 - `number_of_iterations`: it includes the iterations of the previous run.
 - `search_interval`: the previous samples outside the new search interval are not used to find the best sample. In the variants of Particle Swarm Optimization, the particles outside the new search interval are moved to its boundary. The surrogate model of `"Bayesian Optimization"` still uses all the samples.
+- `discrete_inputs_and_allowed_values`: new allowed values can be added, but the values already explored cannot be removed. The names of the discrete parameters cannot change.
 - the hyperparameters of the optimizer, except `use_multiple_swarms` and `subswarm_size`. A warning is printed if a hyperparameter has an effect only at the start of an optimization.
 - `random_seed`: a different value gives a different continuation. If it is omitted or unchanged, the sequence of random numbers of the previous run continues.
 - `number_of_samples_per_iteration`: only for `"Random Search"`, `"Bayesian Optimization"`, `"Genetic Algorithm"` and `"CMA-ES"`.

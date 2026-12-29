@@ -6,11 +6,13 @@ import numpy as np
 class functionEvaluation:
     # an evaluation of the function to optimize at a given position.
     # The optimizer, the evaluation manager and the output manager exchange objects of this class
-    def __init__(self,configuration_id,iteration,isample,position):
+    def __init__(self,configuration_id,iteration,isample,position,coordinates_to_write=None):
         self.configuration_id = configuration_id  # number of the evaluation, from the start of the optimization run
         self.iteration        = iteration         # iteration of the evaluation, starting from 0
         self.isample          = isample           # index of the sample in its iteration
         self.position         = position.copy()   # values of the parameters
+        # list of the values of the parameters, as they are written in the files: some of them can be integers
+        self.coordinates_to_write = [float(coordinate) for coordinate in position] if (coordinates_to_write is None) else coordinates_to_write
         self.status           = "waiting"         # "waiting", "running", "finished", "reused" or "failed"
         self.function_value   = None              # result, available when the status is "finished" or "reused". It is nan if the status is "failed"
         self.failure_reason   = ""                # explanation of the failure, if the status is "failed"
@@ -204,7 +206,7 @@ class evaluationManager:
         case.evaluation.status   = "running"
         case.time_start          = None
         case.status              = "running"
-        case.directory,exit_code = self.job_manager.launchSimulation(case.evaluation.configuration_id,case.evaluation.position,case.attempt,case.index_case,case.parameters)
+        case.directory,exit_code = self.job_manager.launchSimulation(case.evaluation.configuration_id,case.evaluation.coordinates_to_write,case.attempt,case.index_case,case.parameters)
         if (exit_code!=0):
             case.setFailed("the command to launch it returned an error")
 

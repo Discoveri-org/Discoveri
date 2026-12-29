@@ -64,6 +64,20 @@ class previousRun:
             self.failed_evaluations.append(np.isnan(samples_of_this_iteration[:,-1]))
             self.worst_function_value = replaceFailedFunctionValues(samples_of_this_iteration,self.worst_function_value)
 
+    def useInternalPositions(self,search_space_manager,parameters):
+        # with discrete parameters, the optimizer needs the internal positions, which are not in optimization_history.csv
+        if (search_space_manager.has_discrete_inputs==False):
+            return
+        number_of_dimensions        = search_space_manager.number_of_dimensions
+        names                       = ["search_interval","discrete_inputs_and_allowed_values"]
+        search_space_is_the_same    = all([parameters[name]==self.parameters[name] for name in names])
+        for iteration,samples_of_this_iteration in enumerate(self.positions_and_function_values):
+            if (search_space_is_the_same==True):
+                internal_positions  = self.quantities["restart_internal_positions"][iteration,0:len(samples_of_this_iteration)]
+            else: # an error is raised if a value already explored is not allowed any more
+                internal_positions  = search_space_manager.getInternalPositions(samples_of_this_iteration[:,0:number_of_dimensions])
+            samples_of_this_iteration[:,0:number_of_dimensions] = internal_positions
+
     def getDirectoryOfSimulation(self,values):
         # values is a dictionary with the values of a row. The simulations can come from a run before the previous one
         folder                      = values.get("folder")
@@ -90,6 +104,12 @@ class previousRun:
                 raise ValueError(name+" cannot change at restart with "+previous_parameters["optimization_method"]+".")
         if (parameters.get("cases_for_each_sample")!=previous_parameters.get("cases_for_each_sample")):
             raise ValueError("cases_for_each_sample cannot change at restart.")
+        allowed_values              = parameters.get("discrete_inputs_and_allowed_values",{})
+        previous_allowed_values     = previous_parameters.get("discrete_inputs_and_allowed_values",{})
+        if (allowed_values.keys()!=previous_allowed_values.keys()):
+            raise ValueError("the names of the discrete inputs cannot change at restart.")
+        if ( (allowed_values!=previous_allowed_values) and (optimization_method in ["Grid Search","User-Defined Samples"]) ):
+            raise ValueError("discrete_inputs_and_allowed_values cannot change at restart with "+optimization_method+".")
         hyperparameters             = parameters["hyperparameters"]
         previous_hyperparameters    = previous_parameters["hyperparameters"]
         for name in ["use_multiple_swarms","subswarm_size"]:
@@ -101,6 +121,9 @@ class previousRun:
         for name in ["search_interval","number_of_samples_per_iteration","number_of_iterations"]:
             if (parameters[name]!=previous_parameters[name]):
                 printMessage("  "+name+" changed from "+str(previous_parameters[name])+" to "+str(parameters[name]))
+        for name in allowed_values:
+            if (allowed_values[name]!=previous_allowed_values[name]):
+                printMessage("  the allowed values of "+name+" changed from "+str(previous_allowed_values[name])+" to "+str(allowed_values[name]))
         hyperparameters_used_only_at_the_start     = ["initial_step_size","subswarms_distribution"]
         if (optimization_method=="Bayesian Optimization"):
             hyperparameters_used_only_at_the_start+= ["number_of_initial_random_samples","use_Halton_sequence"]

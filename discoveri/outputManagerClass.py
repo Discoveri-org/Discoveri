@@ -143,7 +143,7 @@ class outputManager:
                 self.printLine()
 
         # repr is used to write all the digits of the numbers
-        coordinates = [repr(float(coordinate)) for coordinate in evaluation.position]
+        coordinates = [repr(coordinate) for coordinate in evaluation.coordinates_to_write]
         time_s      = round(time.time()-self.starting_time,3)
         row         = [evaluation.configuration_id,evaluation.iteration+1,evaluation.isample]+coordinates+[repr(float(evaluation.function_value)),evaluation.status,time_s]
         if (self.use_test_function==False):

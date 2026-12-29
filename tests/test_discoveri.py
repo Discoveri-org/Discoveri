@@ -27,6 +27,10 @@ optimization_methods   = [("Random Search"                       ,10, 8,{}),
                           ("Genetic Algorithm"                   ,10,20,{}),
                           ("CMA-ES"                              ,10,20,{})]
 
+# the same methods, where x is an integer and y has values with different distances
+discrete_inputs        = {"x":range(-5,6),"y":[10.,11.5,13.,13.5,14.,14.5,15.,17.,18.,20.]}
+optimization_methods_with_discrete_inputs = [(*parameters[0:3],{**parameters[3],"discrete_inputs_and_allowed_values":discrete_inputs}) for parameters in optimization_methods]
+
 def paraboloid(position): # maximum equal to 3 in (2,13)
     return 3.-(position[0]-2.)**2-(position[1]-13.)**2
 
@@ -217,13 +221,14 @@ def executeInterruptedRun(directory,optimization_method,number_of_samples_per_it
 columns_to_compare           = ["configuration","iteration","sample","x","y","function_value"]
 
 @pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",
-                         optimization_methods+[("Random Search",10,8,{"use_Halton_sequence":False})])
+                         optimization_methods+optimization_methods_with_discrete_inputs+[("Random Search",10,8,{"use_Halton_sequence":False})])
 def test_restart(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
     parameters               = (optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters)
     # a run interrupted during iteration 7
     number_of_initial_samples = hyperparameters.get("number_of_initial_random_samples",number_of_samples_per_iteration)
     number_of_evaluations    = number_of_initial_samples+5*number_of_samples_per_iteration+1
-    executeInterruptedRun(tmp_path/"run_1",*parameters,number_of_evaluations=number_of_evaluations,random_seed=1)
+    # all the samples are evaluated, to know when the run is interrupted
+    executeInterruptedRun(tmp_path/"run_1",*parameters,number_of_evaluations=number_of_evaluations,random_seed=1,reuse_results_of_identical_samples=False)
     files_run_1              = {name:open(tmp_path/"run_1"/name,"rb").read() for name in os.listdir(tmp_path/"run_1")}
 
     # with the same parameters, the results are identical to those of a run without interruption
@@ -450,6 +455,69 @@ print("END")
     parameters["command_to_launch_jobs"] = "exit 1"
     with pytest.raises(RuntimeError):
         createOptimizationRun(starting_directory="run_2",positions=[[0.]]*5,**parameters).execute()
+
+def test_search_space_with_discrete_inputs():
+    search_space_manager     = searchSpaceManager([[-5.,5.],[50,200]],input_parameters_names=["x","focal_length"],
+                                                  discrete_inputs_and_allowed_values={"focal_length":np.array([200,50,75,100])})
+    # each allowed value has the same probability, also if their distances are different
+    positions                = search_space_manager.getAllowedPositions(search_space_manager.drawRandomPositions(4000))
+    values,numbers_of_values = np.unique(positions[:,1],return_counts=True)
+    assert values.tolist()==[50.,75.,100.,200.] and np.allclose(numbers_of_values,1000,atol=20)
+    assert len(np.unique(positions[:,0]))==4000
+    assert search_space_manager.getAllowedPositions(np.array([1.5,50.])).tolist()==[1.5,50.]
+    assert search_space_manager.getAllowedPositions(np.array([1.5,200.])).tolist()==[1.5,200.]
+    # conversion in the opposite direction
+    assert np.array_equal(search_space_manager.getAllowedPositions(search_space_manager.getInternalPositions(positions)),positions)
+    with pytest.raises(ValueError):
+        search_space_manager.getInternalPositions(np.array([1.5,60.]))
+    # integers remain integers
+    assert repr(search_space_manager.getCoordinatesToWrite(np.array([1.,75.])))=="[1.0, 75]"
+
+@pytest.mark.parametrize("wrong_discrete_inputs",[{"z":[1,2]},{"x":[1]},{"x":[]},{"x":[1,2,2.]},{"x":[1,6]},{"x":["hydrogen","helium"]},{"x":[1,float("nan")]},["x"]])
+def test_wrong_discrete_inputs(wrong_discrete_inputs):
+    with pytest.raises(ValueError):
+        searchSpaceManager(search_interval,input_parameters_names=input_parameters_names,discrete_inputs_and_allowed_values=wrong_discrete_inputs)
+
+@pytest.mark.parametrize("optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters",optimization_methods_with_discrete_inputs)
+def test_optimization_with_discrete_inputs(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters):
+    optimization_run,history = executeOptimizationRun(tmp_path,optimization_method,number_of_samples_per_iteration,number_of_iterations,hyperparameters,random_seed=1)
+    for name in input_parameters_names:
+        assert set(history[name])<=set(discrete_inputs[name])
+    assert np.array_equal(history["function_value"],paraboloid([history["x"],history["y"]]))
+    assert np.array_equal(history["status"]=="reused",history.duplicated(input_parameters_names))
+    best_sample              = history.loc[history["function_value"].idxmax()]
+    assert optimization_run.optimizer.optimum_position.tolist()==[best_sample["x"],best_sample["y"]]
+    if (optimization_method not in ["Random Search","Grid Search"]):
+        assert best_sample["x"]==2 and best_sample["y"] in [13.,13.5]
+
+def test_grid_search_with_discrete_inputs(tmp_path):
+    parameters               = ("Grid Search",11,10)
+    _,history                = executeOptimizationRun(tmp_path,*parameters,{"samples_per_dimension":[11,10],"discrete_inputs_and_allowed_values":discrete_inputs})
+    assert len(history.drop_duplicates(input_parameters_names))==110
+    with pytest.raises(ValueError):
+        executeOptimizationRun(tmp_path,*parameters,{"samples_per_dimension":[10,11],"discrete_inputs_and_allowed_values":discrete_inputs})
+
+def test_restart_with_different_discrete_inputs(tmp_path):
+    parameters               = ("Particle Swarm Optimization",10,10)
+    executeOptimizationRun(tmp_path/"run_1",*parameters,{"discrete_inputs_and_allowed_values":discrete_inputs})
+    # new allowed values can be added, but those already explored cannot be removed
+    new_discrete_inputs      = {"x":np.arange(-5.,5.5,0.5),"y":discrete_inputs["y"]}
+    _,history                = executeOptimizationRun(tmp_path/"run_2",*parameters,{"discrete_inputs_and_allowed_values":new_discrete_inputs},restart_from="../run_1",restart_iteration=5)
+    assert set(history["x"][0:50])<=set(discrete_inputs["x"]) and set(history["x"])<=set(new_discrete_inputs["x"])
+    for wrong_discrete_inputs in [{"x":[4,5],"y":discrete_inputs["y"]},{"x":discrete_inputs["x"]},{}]:
+        with pytest.raises(ValueError):
+            executeOptimizationRun(tmp_path/"run_3",*parameters,{"discrete_inputs_and_allowed_values":wrong_discrete_inputs},restart_from="../run_1",restart_iteration=5)
+
+def test_discrete_inputs_with_simulations(tmp_path):
+    # the allowed values determine the search interval, and the integers are written as integers
+    parameters               = {"optimization_method":"User-Defined Samples","positions":[[1,12.5],[3,13.]],"discrete_inputs_and_allowed_values":{"x":[0,1,2,3]}}
+    history                  = executeRunWithSimulations(tmp_path,**parameters).sort_values("configuration")
+    assert np.issubdtype(history["x"].dtype,np.integer)
+    assert np.allclose(history["function_value"],[paraboloid(position) for position in parameters["positions"]])
+    with open("Config_id_0000001/namelist.py") as file:
+        assert "configuration = { 'x':3, 'y':13.0 }" in file.read()
+    with pytest.raises(ValueError):
+        executeRunWithSimulations(tmp_path,name_directory="run_2",**{**parameters,"positions":[[1.5,12.5]]})
 
 positions_with_repetitions   = [[1.,11.],[2.,13.],[2.,13.],[1.,11.],[2.,13.],[4.,12.]]
 

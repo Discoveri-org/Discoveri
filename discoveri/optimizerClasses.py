@@ -62,7 +62,7 @@ class Optimizer:
         self.search_space_manager            = search_space_manager             # names and limits of the parameters to optimize
         self.number_of_dimensions            = search_space_manager.number_of_dimensions # number of dimensions of the parameter space to explore
         self.optimizer_hyperparameters       = kwargs
-        self.optimum_position                = None                             # optimum position found by the optimizer, yielding the swarm_optimum_function_value
+        self.optimum_internal_position       = None                             # optimum position found by the optimizer, yielding the optimum_function_value
         self.optimum_function_value          = float('-inf')                    # maximum value found of the function to optimize, in all the the swarm
         self.samples                         = []                               # array containing the explored samples at the present iterations
         self.iteration_number                = 0                                # present iteration number 
@@ -70,6 +70,7 @@ class Optimizer:
         self.failed_samples                  = {}                               # for each sample of the present iteration, True if its evaluation failed
         self.use_multiple_swarms             = False                            # use or not multiple swarms if Particle Swarm Optimization or FST-PSO are used
         # history of the positions traveled by the particles
+        # (internal positions, if there are discrete parameters: see searchSpaceManager)
         # dimension 0 : iteration
         # dimension 1 : sample number
         # dimension 2 : the first number_of_dimensions indices give the number_of_dimensions components of the isample position at that iteration,
@@ -86,6 +87,13 @@ class Optimizer:
         
         self.initialPrint(**kwargs)   
         
+    @property
+    def optimum_position(self):
+        # optimum position, where the discrete parameters have one of their allowed values
+        if (self.optimum_internal_position is None):
+            return None
+        return self.search_space_manager.getAllowedPositions(self.optimum_internal_position)
+
     def checkHyperparameters(self,available_hyperparameters):
         # raise an error if the user provided a hyperparameter that is not used by the optimizer
         for hyperparameter in self.optimizer_hyperparameters:
@@ -99,6 +107,9 @@ class Optimizer:
         printMessage("Number of dimensions                     = ",self.number_of_dimensions)
         printMessage("Number of samples per iteration          = ",self.number_of_samples_per_iteration)
         printMessage("Search interval                          = ",self.search_space_manager.search_interval)
+        for name,values in zip(self.search_space_manager.input_parameters_names,self.search_space_manager.allowed_values):
+            if (values is not None):
+                printMessage(("Allowed values of "+name).ljust(40)+" = ",values)
         printMessage("Hyperparameters provided by the user     = ",kwargs,"\n")
     
     def updateSamplesForExploration(self):
@@ -140,7 +151,7 @@ class Optimizer:
         if (best_sample.optimum_function_value==float('-inf')):
             raise ValueError("the previous run has no samples inside the new search_interval: start a new run instead.")
         self.optimum_function_value    = best_sample.optimum_function_value
-        self.optimum_position          = best_sample.optimum_position
+        self.optimum_internal_position = best_sample.optimum_position
         self.iteration_number          = number_of_previous_iterations-1
 
         self.restoreStateFromPreviousRun(previous_run)
@@ -157,7 +168,7 @@ class Optimizer:
 
         function_values_of_samples   = [sample.optimum_function_value for sample in self.samples]
         self.optimum_function_value  = max(function_values_of_samples)
-        self.optimum_position        = self.samples[function_values_of_samples.index(self.optimum_function_value)].optimum_position
+        self.optimum_internal_position = self.samples[function_values_of_samples.index(self.optimum_function_value)].optimum_position
         
         self.operationsAfterUpdateOfOptimumFunctionValueAndPosition()
     
@@ -171,7 +182,11 @@ class Optimizer:
         
     def getEvaluationsToPerform(self,iteration,first_configuration_id):
         # list with the evaluations of the function at the positions of the samples
-        return [functionEvaluation(first_configuration_id+isample,iteration,isample,self.samples[isample].position) for isample in range(0,self.number_of_samples_per_iteration)]
+        evaluations = []
+        for isample in range(0,self.number_of_samples_per_iteration):
+            position = self.search_space_manager.getAllowedPositions(self.samples[isample].position)
+            evaluations.append(functionEvaluation(first_configuration_id+isample,iteration,isample,position,self.search_space_manager.getCoordinatesToWrite(position)))
+        return evaluations
 
     def receiveEvaluation(self,evaluation):
         # store position and function value in history
@@ -241,7 +256,7 @@ class UserDefinedSamples(Optimizer):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
         self.checkHyperparameters(["positions"])
 
-        self.positions = positions
+        self.positions = self.search_space_manager.getInternalPositions(positions)
         printMessage("Number of positions to sample            = ",len(self.positions))
 
         # the last iteration can have fewer samples than the others:
@@ -284,6 +299,10 @@ class GridSearch(Optimizer):
             print("ERROR: The product of the samples_per_dimension must be a multiple of the number_of_samples_per_iteration.")
             sys.exit()
         
+        for idim,values in enumerate(self.search_space_manager.allowed_values):
+            if ( (values is not None) and (self.samples_per_dimension[idim]>len(values)) ):
+                raise ValueError("samples_per_dimension is larger than the number of allowed values of "+self.search_space_manager.input_parameters_names[idim]+", i.e. "+str(len(values))+".")
+
         printMessage("\n -- hyperparameters used by the optimizer -- ")
         printMessage("samples_per_dimension                    = ",self.samples_per_dimension)
         
@@ -487,7 +506,7 @@ class ParticleSwarmOptimization(Optimizer):
     def getBestPositionForParticle(self,iparticle):
         # best position found by the entire swarm, or by the subswarm of the particle
         if (self.use_multiple_swarms==False):
-            return self.optimum_position
+            return self.optimum_internal_position
         subswarm_index = self.subswarm_index_of_particle[iparticle]
         return self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number,subswarm_index,0:self.number_of_dimensions]
 
@@ -597,7 +616,7 @@ class ParticleSwarmOptimization(Optimizer):
             # a subswarm without an optimum uses the one of the entire swarm
             for optimum_of_subswarm in self.history_subswarm_optimum_position_and_optimum_function_values[self.iteration_number]:
                 if (optimum_of_subswarm[self.number_of_dimensions]==float('-inf')):
-                    optimum_of_subswarm[0:self.number_of_dimensions] = self.optimum_position
+                    optimum_of_subswarm[0:self.number_of_dimensions] = self.optimum_internal_position
 
     def saveVelocityAndSubswarmIndexInHistory(self):
         for iparticle in range(0,self.number_of_samples_per_iteration):
