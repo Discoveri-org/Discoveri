@@ -515,6 +515,35 @@ def test_stop_when_all_combinations_are_evaluated(tmp_path,capsys,optimization_m
     _,history                = executeOptimizationRun(tmp_path/"run_3",*parameters[0:2],15,parameters[3],reuse_results_of_identical_samples=False)
     assert history["iteration"].max()==15
 
+def test_bayesian_optimization_with_discrete_inputs(tmp_path):
+    # x is discrete, y is a real number: the prediction is the same for all the internal positions that give the same allowed value
+    parameters               = ("Bayesian Optimization",2,8,{"length_scale":0.3,"number_of_initial_random_samples":5,"discrete_inputs_and_allowed_values":{"x":[-5,0,1,2,5]}})
+    optimization_run,history = executeOptimizationRun(tmp_path/"run_1",*parameters,random_seed=1)
+    optimizer                = optimization_run.optimizer
+    predictions              = optimizer.model.predict(optimizer.getPositionsForModel(np.array([[1.1,13.],[2.9,13.],[3.1,13.]])))
+    assert predictions[0]==predictions[1] and predictions[1]!=predictions[2]
+    assert np.allclose(optimizer.model.X_train_*optimizer.search_space_manager.search_interval_size,np.unique(history[["x","y"]].to_numpy(),axis=0))
+
+    # all the parameters are discrete: after the initial samples, no sample is chosen twice
+    parameters               = ("Bayesian Optimization",3,12,{"length_scale":0.3,"number_of_initial_random_samples":5,"discrete_inputs_and_allowed_values":discrete_inputs})
+    for number_of_tests in [4000,50]: # with and without the evaluation of the model for all the combinations
+        _,history            = executeOptimizationRun(tmp_path/("run_"+str(number_of_tests)),*parameters[0:3],{**parameters[3],"number_of_tests":number_of_tests},random_seed=1)
+        assert np.all(history["status"][5:]=="finished")
+
+    # noisy function evaluated again at the same positions: the model uses the average of its values
+    os.makedirs(tmp_path/"run_noise")
+    os.chdir(tmp_path/"run_noise")
+    optimization_run         = createOptimizationRun(optimization_method="Bayesian Optimization",number_of_samples_per_iteration=2,number_of_iterations=10,random_seed=1,
+                                                     test_function=lambda X:paraboloid(X)+np.random.normal(scale=0.1),reuse_results_of_identical_samples=False,
+                                                     search_interval=search_interval,input_parameters_names=input_parameters_names,
+                                                     discrete_inputs_and_allowed_values={"x":[2,3],"y":[12,13]})
+    optimization_run.execute()
+    history                  = pd.read_csv("optimization_history.csv")
+    averages                 = history.groupby(["x","y"])["function_value"].mean()
+    model                    = optimization_run.optimizer.model
+    assert len(history)==20 and len(averages)==4
+    assert np.allclose(model.predict(averages.index.to_frame().to_numpy()/optimization_run.search_space_manager.search_interval_size),averages,atol=1e-3)
+
 def test_restart_with_different_discrete_inputs(tmp_path):
     parameters               = ("Particle Swarm Optimization",10,10)
     executeOptimizationRun(tmp_path/"run_1",*parameters,{"discrete_inputs_and_allowed_values":discrete_inputs})

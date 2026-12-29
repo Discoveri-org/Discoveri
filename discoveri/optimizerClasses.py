@@ -53,6 +53,8 @@ class SwarmParticle(Sample):
 class Optimizer:
     # False if the positions to explore do not depend on the previous results
     uses_previous_results = True
+    # False if the user wants to evaluate again identical samples, e.g. to measure the noise of the results
+    reuse_results_of_identical_samples = True
 
     def __init__(self, name = "", number_of_samples_per_iteration = 1, search_space_manager = None, number_of_iterations = 1, **kwargs ):
         
@@ -1071,33 +1073,72 @@ class BayesianOptimization(Optimizer):
         # Initialize each sample
         for isample in range(self.number_of_samples_per_iteration):
             position                 = initial_random_positions[isample].copy()
-            self.X[isample,:]        = position/self.search_space_manager.search_interval_size # normalize data
+            self.X[isample,:]        = self.getPositionsForModel(position)
             random_sample            = RandomSearchSample(position) 
             self.samples.append(random_sample)
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
     
+    def getPositionsForModel(self,positions):
+        # The positions used by the model are normalized by the size of the search interval.
+        # The discrete parameters have their allowed values, as described in
+        # E. C. Garrido-Merchan and D. Hernandez-Lobato, Neurocomputing 380, 20 (2020):
+        # thus the prediction is the same for all the internal positions that give the same allowed value
+        return self.search_space_manager.getAllowedPositions(positions)/self.search_space_manager.search_interval_size
+
+    def fitModel(self):
+        X,y = self.X,self.y
+        if (self.search_space_manager.has_discrete_inputs==True):
+            # the same position can be present more than once: use the average of its function values
+            X,indices,number_of_repetitions = np.unique(X,axis=0,return_inverse=True,return_counts=True)
+            y                               = (np.bincount(indices.ravel(),weights=y[:,0])/number_of_repetitions).reshape(-1,1)
+        self.model.fit(X,y)
+
+    def getTestPositions(self,X):
+        # normalized positions where the acquisition function is computed, if there are discrete parameters
+        if (self.search_space_manager.getNumberOfCombinations()<=self.number_of_tests):
+            # all the combinations, in random order to not privilege one of them if the acquisition function has the same value
+            X_test    = np.random.permutation(self.search_space_manager.getAllCombinations())/self.search_space_manager.search_interval_size
+        else:
+            X_test    = np.random.uniform(self.search_space_manager.lower_limits,self.search_space_manager.upper_limits,size=(self.number_of_tests,self.number_of_dimensions))
+            X_test    = self.getPositionsForModel(X_test)
+        if (self.reuse_results_of_identical_samples==True):
+            # exclude the positions already chosen, unless there are no others
+            chosen    = set(map(tuple,X))
+            is_new    = np.array([tuple(x) not in chosen for x in X_test])
+            if (np.any(is_new)==True):
+                X_test = X_test[is_new]
+        return X_test
+
     def maximizeAcquisitionFunction(self,model,X):
         # find the normalized position where the acquisition function is maximum
         lower_limits = self.search_space_manager.lower_limits/self.search_space_manager.search_interval_size
         upper_limits = self.search_space_manager.upper_limits/self.search_space_manager.search_interval_size
 
         # evaluate the acquisition function at random test points and pick the best one
-        X_test       = np.random.uniform(lower_limits,upper_limits,size=(self.number_of_tests,self.number_of_dimensions))
+        if (self.search_space_manager.has_discrete_inputs==True):
+            X_test   = self.getTestPositions(X)
+        else:
+            X_test   = np.random.uniform(lower_limits,upper_limits,size=(self.number_of_tests,self.number_of_dimensions))
         # after a restart, some data can be outside the search interval: they are not used to find the best value
         X            = X[np.all((X>=lower_limits) & (X<=upper_limits),axis=1)]
         scores       = np.ravel(getExpectedImprovementAcquisitionFunctionResult(model,X_test,X,self.xi))
         best_x_test  = X_test[np.argmax(scores)]
         best_score   = np.max(scores)
-        if not (best_score > 0.):
+        is_real      = np.array([values is None for values in self.search_space_manager.allowed_values])
+        if ( (not (best_score > 0.)) or (np.any(is_real)==False) ):
             return best_x_test
 
         # starting from this point, find the nearest local maximum with a gradient-based method.
+        # The discrete parameters keep their value.
         # The acquisition function is normalized to have values of the order of 1
-        def functionToMinimize(x):
+        def functionToMinimize(real_coordinates):
+            x          = best_x_test.copy()
+            x[is_real] = real_coordinates
             return -np.ravel(getExpectedImprovementAcquisitionFunctionResult(model,x.reshape(1,-1),X,self.xi))[0]/best_score
-        result       = minimize(functionToMinimize,best_x_test,method="L-BFGS-B",bounds=list(zip(lower_limits,upper_limits)))
+        result       = minimize(functionToMinimize,best_x_test[is_real],method="L-BFGS-B",bounds=list(zip(lower_limits[is_real],upper_limits[is_real])))
         if (result.fun < -1.):
-            return np.clip(result.x,lower_limits,upper_limits)
+            best_x_test          = best_x_test.copy()
+            best_x_test[is_real] = np.clip(result.x,lower_limits[is_real],upper_limits[is_real])
         return best_x_test
 
     def chooseNewPositionsToExplore(self):
@@ -1124,6 +1165,7 @@ class BayesianOptimization(Optimizer):
         # denormalize because XsamplesChosenWithSurrogateModel is normalized, but the positions are not
         for isample in range(0,self.number_of_samples_per_iteration):
             position                          = self.XsamplesChosenWithSurrogateModel[isample]*self.search_space_manager.search_interval_size
+            position                          = self.search_space_manager.getInternalPositions(self.search_space_manager.moveToNearestAllowedValues(position))
             # avoid positions outside the search interval due to the finite precision
             self.samples[isample].position[:] = self.search_space_manager.moveInside(position)
 
@@ -1139,11 +1181,11 @@ class BayesianOptimization(Optimizer):
     def restoreStateFromPreviousRun(self,previous_run):
         # fit the regressor model to all the previous data, including those outside the search interval
         previous_samples = np.vstack(previous_run.positions_and_function_values)
-        self.X           = previous_samples[:,0:self.number_of_dimensions]/self.search_space_manager.search_interval_size
+        self.X           = self.getPositionsForModel(previous_samples[:,0:self.number_of_dimensions])
         self.y           = previous_samples[:,self.number_of_dimensions].reshape(-1,1)
         self.failed      = np.concatenate(previous_run.failed_evaluations)
         self.assignFunctionValuesOfFailedEvaluations()
-        self.model.fit(self.X, self.y)
+        self.fitModel()
 
     def assignFunctionValuesOfFailedEvaluations(self):
         # In the surrogate model, a failed evaluation has the average of the function values found until now.
@@ -1161,13 +1203,13 @@ class BayesianOptimization(Optimizer):
             self.y                = results_of_this_iteration[:,[self.number_of_dimensions]].copy()
             self.failed           = failed_samples
         else:
-            self.X                = np.vstack((self.X,results_of_this_iteration[:,0:self.number_of_dimensions]/self.search_space_manager.search_interval_size))
+            self.X                = np.vstack((self.X,self.getPositionsForModel(results_of_this_iteration[:,0:self.number_of_dimensions])))
             self.y                = np.vstack((self.y,results_of_this_iteration[:,[self.number_of_dimensions]]))
             self.failed           = np.append(self.failed,failed_samples)
 
         # fit the regressor model to the whole dataset
         self.assignFunctionValuesOfFailedEvaluations()
-        self.model.fit(self.X, self.y)
+        self.fitModel()
 
 
 class GeneticAlgorithm(Optimizer):

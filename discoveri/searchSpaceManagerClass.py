@@ -1,6 +1,7 @@
 ##### Purpose     : definition of the class that manages the search space,
 #####               i.e. the names and the limits of the parameters to optimize, and the operations on their values
 
+import itertools
 import numpy as np
 from scipy.stats import qmc
 
@@ -64,6 +65,10 @@ class searchSpaceManager:
             number_of_combinations  = number_of_combinations*(float("inf") if (values is None) else len(values))
         return number_of_combinations
 
+    def getAllCombinations(self):
+        # array with all the combinations of the allowed values, one in each row. All the parameters must be discrete
+        return np.array(list(itertools.product(*self.allowed_values)),dtype=float)
+
     def getAllowedPositions(self,internal_positions):
         # from internal positions to positions where the discrete parameters have one of their allowed values.
         # internal_positions can be a position, or an array with a position in each row
@@ -76,6 +81,14 @@ class searchSpaceManager:
                 indices             = np.clip(np.floor(normalized_positions[...,idim]*len(values)),0,len(values)-1).astype(int)
                 positions[...,idim] = np.array(values,dtype=float)[indices]
         return positions
+
+    def moveToNearestAllowedValues(self,position):
+        # correct the discrete coordinates of a position that differ from their allowed values due to the finite precision
+        position                    = np.array(position,dtype=float)
+        for idim,values in enumerate(self.allowed_values):
+            if (values is not None):
+                position[idim]      = values[np.argmin(np.abs(np.array(values)-position[idim]))]
+        return position
 
     def getInternalPositions(self,positions):
         # the opposite of getAllowedPositions: each allowed value corresponds to the centre of its part of the search interval

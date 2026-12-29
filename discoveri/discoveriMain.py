@@ -284,7 +284,7 @@ class optimizationRun:
         else:
             print("Error, the optimization_method must be either 'User-Defined Samples', 'Grid Search', 'Random Search', 'Bayesian Optimization', 'Particle Swarm Optimization', 'Adaptive Particle Swarm Optimization', 'FST-PSO', 'Genetic Algorithm' or 'CMA-ES' \n")
             sys.exit()
-
+        self.optimizer.reuse_results_of_identical_samples = reuse_results_of_identical_samples
 
         # Initialize output manager object
         self.output_manager = outputManager( starting_directory = self.starting_directory, input_parameters_names = input_parameters_names, \
