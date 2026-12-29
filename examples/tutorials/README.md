@@ -1,6 +1,6 @@
 # Tutorials
 
-These Jupyter notebooks introduce the optimization methods available in ``:Discoveri``. If it is your first optimization, start from Tutorials 1 and 2. Tutorials 3, 4 and 5 are more independent from each other: you can choose the methods that interest you. Before Tutorials 6 and 7, we suggest to complete Tutorials 1 and 2. Tutorial 8, on the comparison of the methods, is the last one: before it, we suggest to complete Tutorials 1, 2, 3 and 5. Each notebook can be launched without launching the others, but it must be launched from this folder.
+These Jupyter notebooks introduce the optimization methods available in ``:Discoveri``. If it is your first optimization, start from Tutorials 1 and 2. Tutorials 3, 4 and 5 are more independent from each other: you can choose the methods that interest you. Before Tutorials 6 and 7, we suggest to complete Tutorials 1 and 2. Before Tutorial 8, on the comparison of the methods, we suggest to complete Tutorials 1, 2, 3 and 5. Before Tutorial 9, on samples that need several simulations, we suggest to complete Tutorials 1 and 3. Each notebook can be launched without launching the others, but it must be launched from this folder.
 
 | | Tutorial | What you will learn |
 |---|---|---|
@@ -12,6 +12,7 @@ These Jupyter notebooks introduce the optimization methods available in ``:Disco
 | 6 | [Restart an optimization](06_restart.ipynb) | how to continue an optimization that was interrupted, how to go back to a chosen iteration and continue with different parameters, and what can be changed |
 | 7 | [Launch simulations on your computer](07_launch_simulations.ipynb) | how to optimize the result of a simulation, how to launch several simulations at the same time without overloading your computer, how to focus an electron beam with three magnets, and what to change to use a cluster |
 | 8 | [Compare the optimization methods](08_compare_the_methods.ipynb) | why no method is the best for every problem, why one run of each method is not enough to compare them, how the best method changes with the number of evaluations and of simulations in parallel, and how to choose a method for your problem |
+| 9 | [Several simulations for each sample](09_several_simulations_for_each_sample.ipynb) | how to find the defects of a space telescope from the images of a star, how to use several cases for each sample, and how to choose them |
 
 ## Advanced tutorials
 These tutorials need other programs, and more time or a cluster. They are not notebooks: each one has its own page with the instructions.

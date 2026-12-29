@@ -283,7 +283,7 @@ The namelist must be a Python file that uses this dictionary. If your simulation
 The best simulation found until now is always available through the symbolic link `best_configuration`, in the folder of the optimization run. For example, if ``Smilei`` is used, it can be opened with `happi.Open("best_configuration")`.
 
 ### Several simulations for each sample
-Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters:
+Sometimes one simulation is not enough to compute `f(X)`. For example, to find the plasma density and the laser energy that reproduce an experiment, a sample can be a scan of the laser focal position, to compare with the measured trend. In this case, each sample has several **cases**, i.e. simulations with the same `X`, but with different values of other parameters. A step-by-step example, with a Python function, is in the [tutorial on several simulations for each sample](examples/tutorials/09_several_simulations_for_each_sample.ipynb). The parameters to use are:
 
 - `cases_for_each_sample`: list of dictionaries, one for each case, with the same parameters. For example, `[{"focus_position":-1.},{"focus_position":0.},{"focus_position":1.}]`.
 - `case_postprocessing_function`: function without arguments, called inside the folder of each case when its simulation ends. It returns the result of the case: a number, or a list, array etc. with several numbers.
