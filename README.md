@@ -31,7 +31,7 @@ optimization_run.execute()
 - [Tutorials and examples](#tutorials-and-examples)
 - [Basic concepts](#basic-concepts)
 - [Optimization methods](#optimization-methods): [Grid Search](#grid-search), [Random Search](#random-search), [User-Defined Samples](#user-defined-samples), [Particle Swarm Optimization](#particle-swarm-optimization), [Adaptive Particle Swarm Optimization](#adaptive-particle-swarm-optimization), [FST-PSO](#fst-pso), [Genetic Algorithm](#genetic-algorithm), [CMA-ES](#cma-es), [Bayesian Optimization](#bayesian-optimization)
-- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [several simulations for each sample](#several-simulations-for-each-sample), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
+- [Parameters of the input file](#parameters-of-the-input-file): [general](#general-parameters), [function to optimize](#function-to-optimize), [simulations](#simulations), [several simulations for each sample](#several-simulations-for-each-sample), [identical samples](#identical-samples), [failed simulations](#failed-simulations), [output](#output-on-the-screen-and-in-the-files)
 - [Output files](#output-files)
 - [Restart from a previous optimization run](#restart-from-a-previous-optimization-run)
 - [Postprocessing scripts](#postprocessing-scripts)
@@ -257,6 +257,7 @@ Provide one of these two functions. The result must be a real number. If it is `
 - `test_function`: Python function of the position `X`.
 - `simulation_postprocessing_function`: function without arguments, called inside the folder of each simulation when it ends. It reads the results and returns the value to maximize, e.g. the average energy of the particles.
 - `cases_for_each_sample`: optional, if more than one simulation is necessary to compute `f(X)`. See [Several simulations for each sample](#several-simulations-for-each-sample).
+- `reuse_results_of_identical_samples`: optional, to avoid evaluating the function twice at the same position. See [Identical samples](#identical-samples).
 - `use_test_function`: optional: `True` to use `test_function`, `False` to use `simulation_postprocessing_function`. By default, it is deduced from the function that is provided.
 
 ### Simulations
@@ -315,6 +316,13 @@ If a case fails, only its simulation can be launched again, in a new folder, e.g
 
 The cases can also be used with a `test_function`. It is called once for each case, with two arguments: the position `X` and the dictionary of the case. In this case, `case_postprocessing_function` is not necessary.
 
+### Identical samples
+Sometimes an optimizer chooses a position where the function was already evaluated, e.g. at the boundary of the search interval. By default, ``:Discoveri`` does not evaluate the function again, and no simulation is launched: the sample receives the result of the previous one. The positions must be exactly the same. After a restart, the results of the previous run are reused too.
+
+In `optimization_history.csv`, the sample has its own row. Its `status` is `reused` and, if simulations are used, `folder` is the folder of the original simulation. If two samples of the same iteration are identical, only one simulation is launched. The result of a failed simulation is not reused: the simulation is launched again.
+
+- `reuse_results_of_identical_samples` (default: `True`, but `False` for `"User-Defined Samples"`): if `False`, all the samples are evaluated. Use `False` if the result can be different when the same position is evaluated again, e.g. because of random numbers, and you want to measure these fluctuations. With `"User-Defined Samples"`, a position repeated by the user is evaluated each time, unless this parameter is `True`.
+
 ### Failed simulations
 A simulation is considered failed if:
 - the command to launch it returns an error;
@@ -351,9 +359,9 @@ The results of an optimization run are written in `starting_directory`:
   - `sample`: index of the sample in the iteration, starting from 0;
   - a column for each element of `X`, with the names in `input_parameters_names`;
   - `function_value`: the value of `f(X)`;
-  - `status`: `finished`, or `failed` (see [Failed simulations](#failed-simulations));
+  - `status`: `finished`, `reused` (see [Identical samples](#identical-samples)) or `failed` (see [Failed simulations](#failed-simulations));
   - `time_s`: time in seconds from the start of the optimization run;
-  - `folder`: only if simulations are used, folder with the results of the sample, e.g. `Config_id_0000012`. If a failed simulation was launched again, it is the folder of the last attempt. The path is relative to the folder of the optimization run, thus it remains valid if this folder is copied to another computer.
+  - `folder`: only if simulations are used, folder with the results of the sample, e.g. `Config_id_0000012`. If the result is reused, it is the folder of the original simulation. If a failed simulation was launched again, it is the folder of the last attempt. The path is relative to the folder of the optimization run, thus it remains valid if this folder is copied to another computer.
 - `best_sample.csv`: the row of `optimization_history.csv` with the best sample found until now, updated each time that a better one is found.
 - `optimizer_history.npz`: it contains arrays, whose first dimension is the iteration. The arrays whose name begins with `restart_` are used only to [restart](#restart-from-a-previous-optimization-run) from this optimization run. The others are saved only by the variants of Particle Swarm Optimization and by `"CMA-ES"`. For the variants of Particle Swarm Optimization, the second dimension (if present) is the particle, and the arrays are: `velocity`, `subswarm_index` (with multiple swarms), and the hyperparameters adapted by `"Adaptive Particle Swarm Optimization"` (`evolutionary_factor_f`, `w`, `c1`, `c2`, `mu`) and `"FST-PSO"` (`Phi`, `delta`, `w`, `c1`, `c2`, `L`, `U`). For `"CMA-ES"`, the arrays describe the Gaussian distribution used to draw the samples of each iteration: `mean`, `step_size` (normalized by the size of the search interval) and `covariance_matrix` (which already includes the step size). The mean and the covariance matrix have the units of the elements of `X`.
 

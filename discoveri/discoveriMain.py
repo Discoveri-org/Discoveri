@@ -46,7 +46,8 @@ class optimizationRun:
                  maximum_number_of_simulations_in_parallel=None,print_output=True,
                  stop_if_a_simulation_fails=False,number_of_new_attempts_for_failed_simulation=0,
                  word_marking_error_in_log_file=None,name_error_file_simulations=None,maximum_duration_of_simulation_before_failed_label=None,
-                 cases_for_each_sample=None,case_postprocessing_function=None,postprocessing_function_combining_multiple_cases=None,**kwargs):
+                 cases_for_each_sample=None,case_postprocessing_function=None,postprocessing_function_combining_multiple_cases=None,
+                 reuse_results_of_identical_samples=None,**kwargs):
 
         self.print_output                = print_output
         setPrintOutput(self.print_output)
@@ -184,6 +185,10 @@ class optimizationRun:
                                   path_second_submission_script = path_second_submission_script, \
                                   input_parameters_names = input_parameters_names )
 
+        # by default, a position repeated by the user is evaluated each time, e.g. to measure the noise of the results
+        if (reuse_results_of_identical_samples is None):
+            reuse_results_of_identical_samples = (optimization_method != "User-Defined Samples")
+
         # Initialize evaluation manager object
         self.evaluation_manager = evaluationManager( test_function = test_function, \
                                   simulation_postprocessing_function = simulation_postprocessing_function, \
@@ -193,7 +198,8 @@ class optimizationRun:
                                   time_to_wait_for_iteration_results = time_to_wait_for_iteration_results, \
                                   maximum_number_of_simulations_in_parallel = maximum_number_of_simulations_in_parallel, \
                                   number_of_new_attempts_for_failed_simulation = number_of_new_attempts_for_failed_simulation, \
-                                  maximum_duration_of_simulation_before_failed_label = maximum_duration_of_simulation_before_failed_label )
+                                  maximum_duration_of_simulation_before_failed_label = maximum_duration_of_simulation_before_failed_label, \
+                                  reuse_results_of_identical_samples = reuse_results_of_identical_samples )
         self.stop_if_a_simulation_fails      = stop_if_a_simulation_fails
         self.number_of_consecutive_failures  = 0
         self.all_the_evaluations_failed      = True # until the first evaluation that finishes
@@ -278,10 +284,22 @@ class optimizationRun:
         if (self.previous_run is not None):
             self.optimizer.restartFromPreviousRun(self.previous_run)
             self.output_manager.restartFromPreviousRun(self.previous_run,self.optimizer)
+            self.storeResultsOfPreviousRun()
             self.config_id             = self.output_manager.first_configuration_id
             self.random_state_integers = list(self.previous_run.quantities["restart_random_state_integers"][0:self.previous_run.number_of_iterations])
             self.all_the_evaluations_failed = np.isinf(self.previous_run.worst_function_value)
             self.random_state_floats   = list(self.previous_run.quantities["restart_random_state_floats"  ][0:self.previous_run.number_of_iterations])
+
+    def storeResultsOfPreviousRun(self):
+        # the results of the previous run can be reused too
+        for row in self.output_manager.rows_of_previous_run:
+            values         = dict(zip(self.output_manager.columns,row))
+            if (values["status"]=="finished"):
+                position   = [values[name] for name in self.search_space_manager.input_parameters_names]
+                directory  = None
+                if (self.job_manager is not None):
+                    directory = os.path.normpath(os.path.join(self.starting_directory,values["folder"]))
+                self.evaluation_manager.storeResult(position,float(values["function_value"]),directory,int(values["configuration"]))
 
     def checkCases(self,cases_for_each_sample,input_parameters_names):
         # cases_for_each_sample is a list of dictionaries with the same keys

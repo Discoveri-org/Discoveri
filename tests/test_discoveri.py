@@ -451,6 +451,64 @@ print("END")
     with pytest.raises(RuntimeError):
         createOptimizationRun(starting_directory="run_2",positions=[[0.]]*5,**parameters).execute()
 
+positions_with_repetitions   = [[1.,11.],[2.,13.],[2.,13.],[1.,11.],[2.,13.],[4.,12.]]
+
+@pytest.mark.parametrize("reuse_results,number_of_calls",[(None,6),(False,6),(True,3)])
+def test_reuse_of_results(tmp_path,capsys,reuse_results,number_of_calls):
+    os.chdir(tmp_path)
+    positions_evaluated      = []
+    def paraboloidWithCounter(position):
+        positions_evaluated.append(position)
+        return paraboloid(position)
+    createOptimizationRun(optimization_method="User-Defined Samples",positions=positions_with_repetitions,input_parameters_names=input_parameters_names,
+                          test_function=paraboloidWithCounter,number_of_samples_per_iteration=3,reuse_results_of_identical_samples=reuse_results).execute()
+    history                  = pd.read_csv("optimization_history.csv")
+    assert len(positions_evaluated)==number_of_calls
+    assert np.array_equal(history[["x","y"]].to_numpy(),positions_with_repetitions)
+    assert np.array_equal(history["function_value"],[paraboloid(position) for position in positions_with_repetitions])
+    assert list(history["status"]=="reused")==([False,False,True,True,True,False] if reuse_results else [False]*6)
+    assert ("6 evaluations (3 with a reused result)" in capsys.readouterr().out)==(reuse_results==True)
+
+def test_reuse_of_results_by_optimizers(tmp_path):
+    # the particles often reach the boundary of this narrow search interval, where they find the same positions again
+    os.chdir(tmp_path)
+    parameters               = {"optimization_method":"Particle Swarm Optimization","search_interval":[[0.,1.e-2],[11.,15.]],"max_speed":[10.,10.],"w":0.9,
+                                "boundary_conditions":"damping","number_of_samples_per_iteration":5,"number_of_iterations":40,"random_seed":1,"test_function":paraboloid}
+    createOptimizationRun(starting_directory="run_1",**parameters).execute()
+    createOptimizationRun(starting_directory="run_2",reuse_results_of_identical_samples=False,**parameters).execute()
+    history_1,history_2      = [pd.read_csv(name_run+"/optimization_history.csv") for name_run in ["run_1","run_2"]]
+    names_coordinates        = list(history_1.columns[3:5])
+    assert np.array_equal(history_1["status"]=="reused",history_1.duplicated(names_coordinates))
+    assert (history_1["status"]=="reused").any() and not (history_2["status"]=="reused").any()
+    # the optimization does not change
+    assert history_1[names_coordinates+["function_value"]].equals(history_2[names_coordinates+["function_value"]])
+
+def test_reuse_of_results_of_simulations(tmp_path):
+    parameters               = {"optimization_method":"User-Defined Samples","positions":positions_with_repetitions+[[2.,13.],[4.,12.],[0.,15.]],
+                                "number_of_samples_per_iteration":3,"reuse_results_of_identical_samples":True}
+    getFolders               = lambda: sorted([name for name in os.listdir() if name.startswith("Config_id")])
+    history                  = executeRunWithSimulations(tmp_path,**parameters).sort_values("configuration")
+    assert list(history["status"])==["finished","finished","reused","reused","reused","finished","reused","reused","finished"]
+    folders                  = ["Config_id_000000"+str(configuration) for configuration in [0,1,1,0,1,5,1,5,8]]
+    assert list(history["folder"])==folders
+    assert np.allclose(history["function_value"],[paraboloid(position) for position in parameters["positions"]])
+    assert getFolders()==sorted(set(folders))
+
+    # the results of the previous run are reused after a restart
+    history                  = executeRunWithSimulations(tmp_path,name_directory="run_2",restart_from="../run_1",restart_iteration=1,**parameters).sort_values("configuration")
+    assert list(history["status"])==["finished","finished","reused","reused","reused","finished","reused","reused","finished"]
+    assert list(history["folder"])==["../run_1/Config_id_000000"+str(configuration) for configuration in [0,1,1,0,1]]+["Config_id_0000005","../run_1/Config_id_0000001","Config_id_0000005","Config_id_0000008"]
+    assert getFolders()==["Config_id_0000005","Config_id_0000008"]
+
+def test_failed_results_are_not_reused(tmp_path):
+    # the simulation fails, except in the third directory
+    def readResultOfThirdSimulation():
+        return float("nan") if (os.path.basename(os.getcwd())!="Config_id_0000002") else readResult()
+    history                  = executeRunWithSimulations(tmp_path,postprocessing_function=readResultOfThirdSimulation,optimization_method="User-Defined Samples",
+                                                         positions=[[2.,13.]]*5,reuse_results_of_identical_samples=True).sort_values("configuration")
+    assert list(history["status"])==["failed","failed","finished","reused","reused"]
+    assert list(history["folder"])==["Config_id_000000"+str(configuration) for configuration in [0,1,2,2,2]]
+
 def lineWithCases(position,case):
     # straight line, computed at the value of t given by the case
     return position[0]*case["t"]+position[1]

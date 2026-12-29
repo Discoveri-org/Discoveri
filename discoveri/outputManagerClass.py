@@ -20,6 +20,7 @@ class outputManager:
         self.starting_time                   = 0.
         self.number_of_evaluations           = 0
         self.number_of_failed_evaluations    = 0
+        self.number_of_reused_results        = 0
         # first iteration of this run and its first configuration, different from 0 after a restart
         self.first_iteration                 = 0
         self.first_configuration_id          = 0
@@ -69,6 +70,7 @@ class outputManager:
             self.rows_of_previous_run.append([values[column] for column in self.columns])
             self.number_of_evaluations         += 1
             self.number_of_failed_evaluations  += (values["status"]=="failed")
+            self.number_of_reused_results      += (values["status"]=="reused")
             self.first_configuration_id   = max(self.first_configuration_id,int(values["configuration"])+1)
 
             # find the best sample, without the positions outside the search interval
@@ -130,6 +132,9 @@ class outputManager:
         if (evaluation.status=="failed"):
             result         = "FAILED"
             self.number_of_failed_evaluations += 1
+        elif (evaluation.status=="reused"):
+            result        += "   (reused from "+getConfigurationName(evaluation.reused_from)+")"
+            self.number_of_reused_results     += 1
 
         if self.isIterationToPrint(evaluation.iteration):
             self.printLine("  "+self.elapsedTimeToPrint()+"   "+configuration_name+"   "+result)
@@ -190,8 +195,13 @@ class outputManager:
 
     def end(self):
         number_of_evaluations = str(self.number_of_evaluations)+" evaluations"
+        details               = []
         if (self.number_of_failed_evaluations>0):
-            number_of_evaluations += " ("+str(self.number_of_failed_evaluations)+" failed)"
+            details.append(str(self.number_of_failed_evaluations)+" failed")
+        if (self.number_of_reused_results>0):
+            details.append(str(self.number_of_reused_results)+" with a reused result")
+        if (len(details)>0):
+            number_of_evaluations += " ("+", ".join(details)+")"
         self.printTitle("End of the optimization | "+str(self.number_of_iterations)+" iterations, "+number_of_evaluations+" | "+self.elapsedTimeToPrint())
         if (self.best_position is not None):
             self.printLine(" Best sample, found at iteration "+str(self.best_iteration+1))

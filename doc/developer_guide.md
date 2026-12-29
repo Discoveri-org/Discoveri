@@ -9,18 +9,19 @@ The function `createOptimizationRun` creates an object of the class `optimizatio
 - **`optimization_run`** (class `optimizationRun`, file `discoveriMain.py`): checks the parameters given by the user, creates the other objects and executes the iterations.
 - **`search_space_manager`** (class `searchSpaceManager`, file `searchSpaceManagerClass.py`): knows the names and the limits of the parameters to optimize. It draws random positions, checks if a position is inside the limits, and converts positions to normalized values and back.
 - **`optimizer`** (a class derived from `Optimizer`, file `optimizerClasses.py`): chooses the positions to explore, using the previous results. There is a class for each method, or family of methods.
-- **`evaluation_manager`** (class `evaluationManager`, file `evaluationManagerClass.py`): evaluates the function at these positions. It calls the Python function, or launches the simulations with `job_manager`, waits for their end and postprocesses them.
+- **`evaluation_manager`** (class `evaluationManager`, file `evaluationManagerClass.py`): evaluates the function at these positions. It calls the Python function, or launches the simulations with `job_manager`, waits for their end and postprocesses them. If the function was already evaluated at the same position, it reuses the result.
 - **`job_manager`** (class `jobManager`, file `jobManagerClass.py`): only if the function is the result of simulations. It prepares the folder of a simulation, launches it and checks if it has finished.
 - **`output_manager`** (class `outputManager`, file `outputManagerClass.py`): prints on the screen, writes the files with the results and remembers the best sample.
 - **`previous_run`** (class `previousRun`, file `previousRunClass.py`): only for a restart. It reads the results of the previous run and checks which parameters changed.
 
 The optimizer, `evaluation_manager` and `output_manager` exchange objects of the class `functionEvaluation`, defined in `evaluationManagerClass.py`. Each of them is an evaluation of the function, and contains:
 - `position`: values of the parameters
-- `status`: `"waiting"`, `"running"`, `"finished"` or `"failed"`
+- `status`: `"waiting"`, `"running"`, `"finished"`, `"reused"` or `"failed"`
 - `function_value`: the result, when it is available
 - `configuration_id`, `iteration`, `isample`: number of the evaluation, its iteration and the index of its sample
 - `cases`: list of the simulations necessary for this evaluation, if any
 - `directory`: directory with the results of its simulations, if any
+- `reused_from`: number of the evaluation that gave the result, if it is reused
 - `failure_reason`: explanation, if the evaluation failed
 
 Each simulation is an object of the class `simulationCase`, defined in the same file. It contains its `status`, its `directory`, the number of times that it was launched (`attempt`) and its `result`. Usually an evaluation has only one case. If the user provides `cases_for_each_sample`, it has several cases, and `evaluation_manager` combines their results in one function value. The optimizer does not know the cases.
