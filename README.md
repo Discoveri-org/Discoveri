@@ -38,6 +38,7 @@ optimization_run.execute()
 - [Developer guide](#developer-guide)
 - [Automatic tests](#automatic-tests)
 - [Contributors](#contributors)
+- [Releases](releases.md): the main changes of each version
 
 ## Installation
 ``:Discoveri`` needs Python 3.10 or a more recent version. To download it, with its examples and tutorials, and install it:
