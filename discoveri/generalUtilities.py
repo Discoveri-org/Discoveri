@@ -42,8 +42,8 @@ def printLogo():
     printMessage("  for the Optimization of the physical Variables' Effects in Regimes of Interest  ")
     printMessage("                                                                                  ")
     printMessage("                                                                                  ")
-    
-    
+
+
 def getConfigurationName(configuration_id,attempt=1):
     # name of a configuration, and of its directory if the function to optimize is the result of a simulation.
     # If a simulation failed and was launched again, the name of the new directory contains the number of the attempt
@@ -105,7 +105,7 @@ def evolutionary_state(f):
     elif 0.75 <= f <= 1.0:
         return 4
     else:
-        raise ValueError("f must be in the interval [0, 1]") 
+        raise ValueError("f must be in the interval [0, 1]")
 
 # Compute the result of a prediction model (surrogate model)
 def predictFunctionValueWithSurrogateModel(model, input_position_array):
@@ -134,39 +134,39 @@ def getExpectedImprovementAcquisitionFunctionResult(model, Xtest, X, xi):
     pdf_z = norm.pdf(z)
 
     ei = (mu - best - xi) * cdf_z + std * pdf_z
-        
+
     return ei
-    
+
 def initializePredictiveModelForOptimization(number_of_samples_to_choose=1,number_of_dimensions=1,**kwargs):
-    
+
     ### Set some parameters for the kernel
-    
+
     # number of points to test through the surrogate function when choosing new samples to draw
     default_number_of_tests           = number_of_dimensions*2000
     number_of_tests                   = kwargs.get('number_of_tests', default_number_of_tests)
-    
-    # nu parameter of the Matern Kernel if different from [0.5, 1.5, 2.5, np.inf] 
+
+    # nu parameter of the Matern Kernel if different from [0.5, 1.5, 2.5, np.inf]
     # the optimizer may incur a considerably higher computational cost (appr. 10 times higher)
     default_value_nu                  = 1.5
     nu                                = kwargs.get('nu', default_value_nu)
-    
+
     # The kernel scales are normalized, so the input data to fit and predict must be normalized
     # This length_scale parameter is really important for the regressor.
-    
+
     # See Example 1.7.2.1 of https://scikit-learn.org/stable/modules/gaussian_process.html#gp-kernels
-    
+
     # If it is a float, it is applied to all dimensions.
     # If it is a list of length number_of_dimensions, it will contain the length scale for each dimension
-    
+
     # smaller length_scales mean smaller scales of variations  --> risk of overfitted model
     # larger length_scales mean larger scales of variation     --> risk of biased model
-    
+
     # Thus a good equilibrium should be found ideally
-    
+
     # If the variations of the function to optimize with respect to a certain dimension within the search interval are large,
     # the length_scale associated to that dimension will be smaller.
     # if the function to optimize does not vary much in one dimension, the associated length scale of that dimension can be larger.
-    default_length_scale              = 1.0  
+    default_length_scale              = 1.0
     length_scale                      = kwargs.get('length_scale', default_length_scale)
     import numbers
 
@@ -184,35 +184,24 @@ def initializePredictiveModelForOptimization(number_of_samples_to_choose=1,numbe
         "ERROR: the length_scale must be either one positive float or a list of positive floats "
         "with length equal to number_of_dimensions")
         sys.exit()
-    
+
     # the length_scale will be optimizer with optimizer="fmin_l_bfgs_b" (see below)
     # the following parameter fixes the bounds for this optimization
     default_length_scale_bounds       = (1e-5, 1e5)
     length_scale_bounds               = kwargs.get('length_scale_bounds', default_length_scale_bounds)
-    
+
     # parameter used in the acquisition function (expected improvement)
     # to tune the balance between exploitation of good points already found and exploration of the parameter space
-    # When equal to 0, exploitation is privileged. 
+    # When equal to 0, exploitation is privileged.
     # High values privilege exploration.
     default_xi                        = 0. # default privileges exploitation
     xi                                = kwargs.get('xi', default_xi )
-    
-    
-    # now the kernel and the model 
-    kernel                            = ConstantKernel(1.0, constant_value_bounds="fixed")*Matern(nu=nu,length_scale=length_scale,length_scale_bounds=length_scale_bounds) 
+
+
+    # now the kernel and the model
+    kernel                            = ConstantKernel(1.0, constant_value_bounds="fixed")*Matern(nu=nu,length_scale=length_scale,length_scale_bounds=length_scale_bounds)
     model                             = GaussianProcessRegressor(optimizer="fmin_l_bfgs_b",kernel=kernel,normalize_y=True)
     XsamplesChosenWithSurrogateModel  = np.zeros(shape=(number_of_samples_to_choose, number_of_dimensions))
-    
-    
+
+
     return number_of_tests,nu,length_scale,length_scale_bounds,xi,kernel,model,XsamplesChosenWithSurrogateModel
-
-                  
-                  
-                  
-
-                  
-                  
-
-
-
-                                        

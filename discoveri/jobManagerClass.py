@@ -157,7 +157,7 @@ class jobManager:
         # you need to ensure that the input file of your namelist uses this dictionary
         with open(self.path_input_namelist, "r") as file:
             namelist_file_content = file.readlines()
-        # insert in the original namelist file dictionary with parameters after the line "configuration" 
+        # insert in the original namelist file dictionary with parameters after the line "configuration"
         with open(self.name_input_namelist, 'w') as namelist:
             for line in namelist_file_content:
                 newline = line

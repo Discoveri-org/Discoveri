@@ -7,44 +7,44 @@ We suggest to complete these tutorials before this one:
 - [Tutorial 7](../07_launch_simulations.ipynb), which explains step by step how ``:Discoveri`` launches simulations, with a simulation that lasts less than one second.
 
 
-This example shows how to perform an optimization with a Particle in Cell (PIC) 
+This example shows how to perform an optimization with a Particle in Cell (PIC)
 code on a multi-cpu laptop, workstation, or a supercomputing cluster.
 
-This kind of simulation can be used to design e.g. laser-plasma interaction 
-experiments, where a physical quantity or a combination of physical quantities 
-(e.g. the energy of accelerated electron beam) can be optimized through an appropriate 
+This kind of simulation can be used to design e.g. laser-plasma interaction
+experiments, where a physical quantity or a combination of physical quantities
+(e.g. the energy of accelerated electron beam) can be optimized through an appropriate
 choice of experimentally accessible parameters.
 
 Note that the simulation parameters were chosen to yield very quick simulations,
 suited for learning how to set up an optimization workflow.
 More realistic simulations for the chosen physics case would need to simulate longer propagation distances and with a finer mesh for a start.
 
-While this example uses the PIC code Smilei (https://github.com/SmileiPIC/Smilei.git) to optimize a Laser Wakefield Acceleration scheme, 
+While this example uses the PIC code Smilei (https://github.com/SmileiPIC/Smilei.git) to optimize a Laser Wakefield Acceleration scheme,
 it can be easily adapted to other simulation codes and use cases.
 
 ## To run this example on a multi-cpu laptop or workstation
 
-Before running this kind of optimization on a supercomputing cluster, it is 
-recommended to test it on a workstation. 
+Before running this kind of optimization on a supercomputing cluster, it is
+recommended to test it on a workstation.
 The following will assume that the machine is a multi-cpu laptop or workstation with a Linux-like operating system.
 
-Note that the PIC simulation folders created during the optimization will take 
+Note that the PIC simulation folders created during the optimization will take
 about 0.5 GB of space. The current configuration ensures that each simulation will take a few minutes on one cpu (20 simulations in total) and that only one simulation will be running at a given time, because `maximum_number_of_simulations_in_parallel = 1`. If you interrupt the optimization run and launch it again, ensure to kill the previously launched simulations.
 
 Instructions:
 - Download and install the optimization library ``:Discoveri`` (see its [README](../../../README.md)).
-- Download and install the PIC code ``Smilei`` (https://github.com/SmileiPIC/Smilei.git) on the machine you want to use. 
+- Download and install the PIC code ``Smilei`` (https://github.com/SmileiPIC/Smilei.git) on the machine you want to use.
 - Install the ``Smilei`` postprocessing library ``happi`` (installing first the ``pint`` library for unit conversions).
 - Create a directory, e.g. ``optimization_runs`` and copy inside the ``smilei`` executable, the files ``namelist_optimization_LWFA.py``, ``launch_Smilei_simulation.sh``, and ``postprocessing_functions.py`` from this directory.
-- In ``optimization_runs``, modify and adapt ``launch_Smilei_simulation.sh`` with the environment and commands you use to launch a ``Smilei`` simulation. 
+- In ``optimization_runs``, modify and adapt ``launch_Smilei_simulation.sh`` with the environment and commands you use to launch a ``Smilei`` simulation.
 - In ``optimization_runs``, create a folder for the optimization run, called e.g. ``run_0``.
 - In ``run_0``, copy the script ``Optimization_Smilei_simulation.py``.
 - Navigate to ``run_0`` and run the script ``Optimization_Smilei_simulation.py`` (this was tested using `IPython`).
 - Use the ``:Discoveri`` postprocessing scripts to analyse the optimization run results.
-- To understand the physics simulated in selected PIC simulations created during the optimization run, 
+- To understand the physics simulated in selected PIC simulations created during the optimization run,
 use ``happi`` or other tools to postprocess the PIC simulations.
 
-## To run this example on a supercomputing cluster 
+## To run this example on a supercomputing cluster
 
 The workflow on a supercomputing cluster is essentially the same as on a local workstation,
 except for two main differences:
@@ -53,35 +53,35 @@ or as a job on the cluster (recommended). The command ``screen`` can assist you 
 - Adapt the content of the file ``launch_Smilei_simulation.sh``. It should load the same environment used to compile ``Smilei`` on the cluster. Further, it should have the commands to submit a ``Smilei`` simulation to the batch scheduling system of the cluster. If computing resources are available, feel free to use more cpus for a given simulation.
 
 ## The optimized physics case
-Laser Wakefield Acceleration (LWFA) [1] is a particle acceleration 
-technique based on the generation of plasma waves in the wake of a short, intense 
-laser pulse propagating in a low density plasma. Short relativistic electron 
-beams, copropagating with the plasma wave at the right phase of the longitudinal electric field, can gain significant energy over short distances. 
+Laser Wakefield Acceleration (LWFA) [1] is a particle acceleration
+technique based on the generation of plasma waves in the wake of a short, intense
+laser pulse propagating in a low density plasma. Short relativistic electron
+beams, copropagating with the plasma wave at the right phase of the longitudinal electric field, can gain significant energy over short distances.
 
-In the scheme chosen for this example, a short electron beam 
-with initial energy equal to 15 MeV and initial energy spread equal to 1% is externally injected 
-in the plasma wave behind the laser pulse. 
+In the scheme chosen for this example, a short electron beam
+with initial energy equal to 15 MeV and initial energy spread equal to 1% is externally injected
+in the plasma wave behind the laser pulse.
 
-Some proposed applications of this technique require the generation of electron 
+Some proposed applications of this technique require the generation of electron
 beams with high total charge, a high energy and low relative energy spread. In this use case we choose then to maximize the objective function
 
 $$f=\frac{\sqrt{Q} E_\mathrm{med}}{E_\mathrm{mad}}$$
 
 proposed in [2], where $Q$ is the total charge of the electron beam in pC, $E_\mathrm{med}$ is its median energy and $E_\mathrm{mad}$ is its median absolute deviation from the median energy. The ratio $E_\mathrm{mad}/E_\mathrm{med}$ measures the relative energy spread: `f` is large if the beam has a high charge and a small relative energy spread. In the script ``postprocessing_functions.py`` this ratio is in percent, thus the values of `f` are divided by 100: this does not change the position of the maximum. For the optimization, `f` is evaluated at the end of the simulation, after a short propagation in the plasma.
 
-For this use case, the laser and plasma parameters in the simulation input file 
-``namelist_optimization_LWFA.py`` are fixed, and we try to optimize the objective 
-function by changing the parameters ``"bunch_charge_pC"`` and ``"electron_bunch_delay_behind_laser_um"``, i.e. the electron beam charge in pC and the 
+For this use case, the laser and plasma parameters in the simulation input file
+``namelist_optimization_LWFA.py`` are fixed, and we try to optimize the objective
+function by changing the parameters ``"bunch_charge_pC"`` and ``"electron_bunch_delay_behind_laser_um"``, i.e. the electron beam charge in pC and the
 distance in micron after the laser pulse peak where the electron beam is injected.
 
-The chosen laser and plasma parameters are in a nonlinear regime of LWFA, where 
-an analytical optimization of the objective function is not possible and PIC 
-simulations are necessary to evaluate it. Different physical effects compete 
-in the final value of the objective function: depending on the beam injection position, different values of the beam charge can modify 
-the plasma wave and thus the accelerating field acting on the electron beam (an effect called beam loading, see Fig. 1), 
-increasing or decreasing its final energy. The resulting distribution of the accelerating field would also 
-be affected, potentially accelerating different parts of the beam with different electric 
-field amplitudes and increasing the final energy spread, or reducing its energy spread if the average accelerating field is flat for the beam extension [2]. 
+The chosen laser and plasma parameters are in a nonlinear regime of LWFA, where
+an analytical optimization of the objective function is not possible and PIC
+simulations are necessary to evaluate it. Different physical effects compete
+in the final value of the objective function: depending on the beam injection position, different values of the beam charge can modify
+the plasma wave and thus the accelerating field acting on the electron beam (an effect called beam loading, see Fig. 1),
+increasing or decreasing its final energy. The resulting distribution of the accelerating field would also
+be affected, potentially accelerating different parts of the beam with different electric
+field amplitudes and increasing the final energy spread, or reducing its energy spread if the average accelerating field is flat for the beam extension [2].
 
 <p align="center">
   <figure>
@@ -100,9 +100,9 @@ Finally, an implementation of the function `f` to maximize is provided in the sc
 
 Every time the optimization process needs to launch a simulation, it creates a new directory named ``Config_*``, where the executable ``smilei``, the Python input namelist and the ``.sh`` script are copied.
 
-Afterwards, the process inserts a new line into the input namelist to define a dictionary ``configuration`` containing the parameters for that specific simulation configuration. 
+Afterwards, the process inserts a new line into the input namelist to define a dictionary ``configuration`` containing the parameters for that specific simulation configuration.
 For this example, the namelist of one configuration may contain these parameters:
-``` 
+```
 configuration = { 'bunch_charge_pC':85.22, 'electron_bunch_delay_behind_laser_um':17.97 }
 ```
 
@@ -158,7 +158,5 @@ Further, a different definition of objective function will likely yield differen
 # References
 
 [1] E. Esarey et al., Physics of laser-driven plasma-based electron accelerators, Rev. Mod. Phys. 81, 1229 (2009) https://doi.org/10.1103/RevModPhys.81.1229
-    
-[2] S. Jalas et al., Bayesian Optimization of a Laser-Plasma Accelerator, Phys. Rev. Lett. 126, 104801 (2021) https://doi.org/10.1103/PhysRevLett.126.104801
-    
 
+[2] S. Jalas et al., Bayesian Optimization of a Laser-Plasma Accelerator, Phys. Rev. Lett. 126, 104801 (2021) https://doi.org/10.1103/PhysRevLett.126.104801

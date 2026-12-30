@@ -5,12 +5,12 @@ import numpy as np
 import os,sys
 import pickle
 
-############# Parameters for a generic optimization method 
+############# Parameters for a generic optimization method
 
 optimization_method                        = "Bayesian Optimization"
 
 #### Parameter space to explore
-number_of_dimensions                       = 2 
+number_of_dimensions                       = 2
 input_parameters_names                     = ["bunch_charge_pC","electron_bunch_delay_behind_laser_um"]
 search_interval                            = [[20,100],[15,25]]
 
@@ -54,8 +54,8 @@ number_of_worst_samples_kept_with_all_files = 0
 # time in seconds to wait between the creation of the sample directories (and in case launching the simulations)
 # and the analysis yielding the value of the function for the samples.
 # If the simulation has not finished, this is the time that is waited periodically until all the simulation ended and gave a result
-time_to_wait_for_iteration_results         = 20.   
-        
+time_to_wait_for_iteration_results         = 20.
+
 ############# Paths for the relevant files
 home_directory                             = os.getcwd()
 # path to executable
@@ -65,13 +65,13 @@ path_input_namelist                        = os.path.dirname(os.getcwd())+"/name
 # name of the input namelist
 name_input_namelist                        = "namelist_optimization_LWFA.py"
 # path to simulation submission script
-path_submission_script                     = os.path.dirname(os.getcwd())+"/launch_Smilei_simulation.sh" 
+path_submission_script                     = os.path.dirname(os.getcwd())+"/launch_Smilei_simulation.sh"
 # path to second submission script. If not needed, just use the same file
 path_second_submission_script              = path_submission_script
 
 ############# Function to optimize
 
-#### Flag used to set if a numpy function or simulation results are optimized: 
+#### Flag used to set if a numpy function or simulation results are optimized:
 #### if True it optimizes (i.e. maximizes) a numpy function defined in test_function
 #### Otherwise, it will postprocess simulation results using the function defined in simulation_postprocessing_function
 #### In both cases the function to optimize must give a float. If it gives inf, -inf or nan, the simulation is considered failed
@@ -84,14 +84,14 @@ def my_postprocessing_analysis():
     return get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent()
 
 simulation_postprocessing_function        = my_postprocessing_analysis
-    
+
 ############# Define and launch the optimization run
 # import Discoveri class
 from discoveri import createOptimizationRun
 if __name__ == '__main__':
-    
+
     starting_directory = os.getcwd()
-    # initialize an optimization run 
+    # initialize an optimization run
     optimization_run   = createOptimizationRun(starting_directory                         = starting_directory,                         \
                                                home_directory                             = home_directory,                             \
                                                command_to_launch_jobs                     = command_to_launch_jobs,                     \

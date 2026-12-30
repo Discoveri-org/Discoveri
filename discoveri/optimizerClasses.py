@@ -1,5 +1,5 @@
 ##### Author      : Francesco Massimo (Laboratoire de Physique des Gaz et des Plasmas, CNRS)
-##### Purpose     : define optimizer classes 
+##### Purpose     : define optimizer classes
 #####               available optimization methods: Random Search, User-Defined Samples, Grid Search,
 #####               Particle Swarm Optimization, Adaptive Particle Swarm Optimization, FST-PSO,
 #####               Bayesian Optimization, Genetic Algorithm, CMA-ES
@@ -44,7 +44,7 @@ class RandomSearchSample(Sample):
         self.optimum_position = position.copy()
         self.optimum_function_value = float('-inf')
 
-## Inherits from the class Sample but has also a velocity 
+## Inherits from the class Sample but has also a velocity
 class SwarmParticle(Sample):
     def __init__(self, position, velocity):
         self.position = position
@@ -59,7 +59,7 @@ class Optimizer:
     reuse_results_of_identical_samples = True
 
     def __init__(self, name = "", number_of_samples_per_iteration = 1, search_space_manager = None, number_of_iterations = 1, **kwargs ):
-        
+
         self.name                            = name                             # name of the optimizer
         self.number_of_iterations            = number_of_iterations             # maximum number of iterations
         self.number_of_samples_per_iteration = number_of_samples_per_iteration  # number of samples drawn at each iteration
@@ -69,7 +69,7 @@ class Optimizer:
         self.optimum_internal_position       = None                             # optimum position found by the optimizer, yielding the optimum_function_value
         self.optimum_function_value          = float('-inf')                    # maximum value found of the function to optimize, in all the the swarm
         self.samples                         = []                               # array containing the explored samples at the present iterations
-        self.iteration_number                = 0                                # present iteration number 
+        self.iteration_number                = 0                                # present iteration number
         self.worst_function_value            = float('inf')                     # minimum value found of the function to optimize
         self.failed_samples                  = {}                               # for each sample of the present iteration, True if its evaluation failed
         self.use_multiple_swarms             = False                            # use or not multiple swarms if Particle Swarm Optimization or FST-PSO are used
@@ -80,17 +80,17 @@ class Optimizer:
         # dimension 2 : the first number_of_dimensions indices give the number_of_dimensions components of the isample position at that iteration,
         #               while the last index gives the value of that function found by isample at that iteration
         self.history_samples_positions_and_function_values = np.zeros(shape=(number_of_iterations,number_of_samples_per_iteration,self.number_of_dimensions+1))
-        
+
         # used for optimizers with a predictive model e.g. Bayesian Optimization
         self.number_of_tests                 = 1
         self.model                           = None
         self.xi                              = 0.
         self.X                               = np.zeros(1)
         self.y                               = np.zeros(1)
-        
-        
-        self.initialPrint(**kwargs)   
-        
+
+
+        self.initialPrint(**kwargs)
+
     @property
     def optimum_position(self):
         # optimum position, where the discrete parameters have one of their allowed values
@@ -115,14 +115,14 @@ class Optimizer:
             if (values is not None):
                 printMessage(("Allowed values of "+name).ljust(40)+" = ",values)
         printMessage("Hyperparameters provided by the user     = ",kwargs,"\n")
-    
+
     def removeIterationsFromHistory(self,number_of_completed_iterations):
         # called if the optimization stops before the last iteration
         self.history_samples_positions_and_function_values = self.history_samples_positions_and_function_values[0:number_of_completed_iterations]
 
     def updateSamplesForExploration(self):
         print("In an optimizer, you must define a way to pick new positions to explore for each sample")
-    
+
     def operationsAfterUpdateOfOptimumFunctionValueAndPosition(self):
         pass
 
@@ -132,7 +132,7 @@ class Optimizer:
     def getHistoryOfQuantities(self):
         # dictionary of the arrays to save in optimizer_history.npz, empty if the optimizer has no quantities to save
         return {}
-        
+
     def restartFromPreviousRun(self,previous_run):
         # continue from the last iteration of previous_run, using its positions and function values.
         # If the search interval changed, the positions outside the new one are not used to find the optimum
@@ -177,17 +177,17 @@ class Optimizer:
         function_values_of_samples   = [sample.optimum_function_value for sample in self.samples]
         self.optimum_function_value  = max(function_values_of_samples)
         self.optimum_internal_position = self.samples[function_values_of_samples.index(self.optimum_function_value)].optimum_position
-        
+
         self.operationsAfterUpdateOfOptimumFunctionValueAndPosition()
-    
+
     def updateSamplePositionAndFunctionHistory(self,iteration,isample,function_value):
         self.history_samples_positions_and_function_values[iteration,isample,0:self.number_of_dimensions]     = self.samples[isample].position[:]
         self.history_samples_positions_and_function_values[iteration,isample,self.number_of_dimensions]       = function_value
-    
+
     def updateSampleOptimumFunctionValueAndOptimumPosition(self,iparticle,function_value,new_optimum_position):
         self.samples[iparticle].optimum_function_value  = function_value
         self.samples[iparticle].optimum_position[:]     = new_optimum_position[:]
-        
+
     def getEvaluationsToPerform(self,iteration,first_configuration_id):
         # list with the evaluations of the function at the positions of the samples
         evaluations = []
@@ -287,54 +287,54 @@ class GridSearch(Optimizer):
 
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
-            
+
         self.checkHyperparameters(["samples_per_dimension"])
 
         default_samples_per_dimension  = [self.number_of_samples_per_iteration]
         self.samples_per_dimension     = kwargs.get('samples_per_dimension', default_samples_per_dimension)
-        
+
         self.samples_per_dimension     = np.asarray(self.samples_per_dimension)
-        
+
         if ( np.size(self.samples_per_dimension) != self.number_of_dimensions):
             print("ERROR: samples_per_dimension must be a list of integers with size equal to number_of_dimensions.")
             sys.exit()
-        
+
         if ( np.prod(self.samples_per_dimension) != self.number_of_samples_per_iteration * self.number_of_iterations  ):
             print("ERROR: the number_of_samples_per_iteration times the number_of_iterations must be equal to the product of the samples_per_dimension.")
             sys.exit()
-        
+
         if ( np.prod(self.samples_per_dimension) % self.number_of_samples_per_iteration != 0 ):
             print("ERROR: The product of the samples_per_dimension must be a multiple of the number_of_samples_per_iteration.")
             sys.exit()
-        
+
         for idim,values in enumerate(self.search_space_manager.allowed_values):
             if ( (values is not None) and (self.samples_per_dimension[idim]>len(values)) ):
                 raise ValueError("samples_per_dimension is larger than the number of allowed values of "+self.search_space_manager.input_parameters_names[idim]+", i.e. "+str(len(values))+".")
 
         printMessage("\n -- hyperparameters used by the optimizer -- ")
         printMessage("samples_per_dimension                    = ",self.samples_per_dimension)
-        
-        # create population of samples 
+
+        # create population of samples
         for isample in range(self.number_of_samples_per_iteration):
             random_sample          = RandomSearchSample(np.zeros(self.number_of_dimensions))
             self.samples.append(random_sample)
-        
+
         # fill the population with the correct position, print and save
         position_arrays_along_dimensions = [np.linspace(self.search_space_manager.lower_limits[idim], self.search_space_manager.upper_limits[idim], num=self.samples_per_dimension[idim]) for idim in range(self.number_of_dimensions)]
         mesh_grid       = np.meshgrid(*position_arrays_along_dimensions, indexing='ij')
         self.flat_mesh_grid  = np.array(mesh_grid).reshape(self.number_of_dimensions, -1).T
         for isample in range(0,self.number_of_samples_per_iteration):
             for idim in range(self.number_of_dimensions):
-                self.samples[isample].position[idim]=self.flat_mesh_grid[isample, idim] 
+                self.samples[isample].position[idim]=self.flat_mesh_grid[isample, idim]
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = self.samples[isample].position[:]
-    
+
     def updateSamplesForExploration(self):
         self.iteration_number = self.iteration_number+1
         for isample in range(0,self.number_of_samples_per_iteration):
             self.samples[isample].position[:] = self.flat_mesh_grid[self.iteration_number*self.number_of_samples_per_iteration+isample]
-        
 
-    
+
+
 class ParticleSwarmOptimization(Optimizer):
     # In this Optimizer, each sample is a particle of the swarm.
     # This is the "classic" version of Particle Swarm Optimization, but using an inertia term to avoid divergence
@@ -1029,7 +1029,7 @@ class FSTPSO(ParticleSwarmOptimization):
 class BayesianOptimization(Optimizer):
     def __init__(self, name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs):
         super().__init__(name, number_of_samples_per_iteration, search_space_manager, number_of_iterations, **kwargs)
-        
+
         self.checkHyperparameters(["number_of_tests","nu","length_scale","length_scale_bounds","xi","number_of_initial_random_samples","use_Halton_sequence"])
 
         # Implementation of Bayesian Optimization based on a Matern Kernel (see https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.kernels.Matern.html)
@@ -1037,7 +1037,7 @@ class BayesianOptimization(Optimizer):
         self.number_of_tests,self.nu,self.length_scale,self.length_scale_bounds,self.xi,\
         self.kernel,self.model,self.XsamplesChosenWithSurrogateModel \
         = initializePredictiveModelForOptimization(number_of_samples_to_choose=self.number_of_samples_per_iteration,number_of_dimensions=self.number_of_dimensions,**kwargs)
-        
+
         printMessage("\n -- hyperparameters used by the optimizer -- ")
         printMessage("number_of_tests                          = ",self.number_of_tests)
         printMessage("nu                                       = ",self.nu)
@@ -1062,8 +1062,8 @@ class BayesianOptimization(Optimizer):
         printMessage("number_of_initial_random_samples         = ",self.number_of_initial_random_samples)
         printMessage("use_Halton_sequence                      = ",self.use_Halton_sequence)
         printMessage("")
-        
-        
+
+
         # Initial random samples
         seed_Halton_sequence           = np.random.randint(2**31-1)
         initial_random_positions       = self.search_space_manager.drawRandomPositions(self.number_of_samples_per_iteration,use_Halton_sequence=self.use_Halton_sequence,seed_Halton_sequence=seed_Halton_sequence)
@@ -1076,10 +1076,10 @@ class BayesianOptimization(Optimizer):
         for isample in range(self.number_of_samples_per_iteration):
             position                 = initial_random_positions[isample].copy()
             self.X[isample,:]        = self.getPositionsForModel(position)
-            random_sample            = RandomSearchSample(position) 
+            random_sample            = RandomSearchSample(position)
             self.samples.append(random_sample)
             self.history_samples_positions_and_function_values[0,isample,0:self.number_of_dimensions] = position[:]
-    
+
     def getPositionsForModel(self,positions):
         # The positions used by the model are normalized by the size of the search interval.
         # The discrete parameters have their allowed values, as described in
@@ -1179,7 +1179,7 @@ class BayesianOptimization(Optimizer):
         # pick new samples
         self.chooseNewPositionsToExplore()
         self.iteration_number = self.iteration_number+1
-    
+
     def restoreStateFromPreviousRun(self,previous_run):
         # fit the regressor model to all the previous data, including those outside the search interval
         previous_samples = np.vstack(previous_run.positions_and_function_values)

@@ -21,7 +21,7 @@ fs       = 1e-15*omega0                          # 1 femtosecond in normalized u
 pC       = 1.e-12/sc.e                           # 1 picoCoulomb in normalized units
 
 
-############################# Input namelist for Laser Wakefield Acceleration 
+############################# Input namelist for Laser Wakefield Acceleration
 ############################# with external injection of a relativistic electron bunch
 
 #########################  Simulation parameters
@@ -60,17 +60,17 @@ Main(
     grid_length                    = [ Lx,  Lr],
 
     number_of_patches              = [npatch_x,npatch_r],
- 
+
     EM_boundary_conditions         = [["silver-muller"],["PML"],],
     number_of_pml_cells            = [[0,0],[20,20]],
- 
+
     solve_poisson                  = False,
     solve_relativistic_poisson     = False,
 
     print_every                    = 100,
-    
+
     use_BTIS3_interpolation        = True,
-    
+
     maxwell_solver                 = "Terzani",
 
     reference_angular_frequency_SI = omega0,
@@ -89,7 +89,7 @@ a0                  = 2.3                                                       
 
 ## Define a Gaussian bunch with Gaussian temporal envelope
 LaserEnvelopeGaussianAM(
-   a0               = a0, 
+   a0               = a0,
    omega            = omega0/omega0,                                            # laser frequency, normalized
    focus            = [x_focus_laser],                                          # laser focus, [x] position
    waist            = laser_waist,                                              # laser waist
@@ -160,10 +160,10 @@ sigma_r                    = 1.5 * um                                 # initial 
 bunch_energy_spread        = 0.01                                     # initial rms energy spread / average energy (not in percent)
 bunch_normalized_emittance = 2.  * um                                 # initial rms emittance, same emittance for both transverse planes
 delay_behind_laser         = configuration["electron_bunch_delay_behind_laser_um"] * um  # distance between x_center_laser and center_bunch
-center_bunch               = x_center_laser-delay_behind_laser        # initial position of the electron bunch in the window   
+center_bunch               = x_center_laser-delay_behind_laser        # initial position of the electron bunch in the window
 gamma_bunch                = 30.                                      # initial relativistic Lorentz factor of the bunch
 
-n_bunch_particles          = 5000                                     # number of macro-particles to model the electron bunch 
+n_bunch_particles          = 5000                                     # number of macro-particles to model the electron bunch
 normalized_species_charge  = -1                                       # For electrons
 Q_part                     = Q_bunch/n_bunch_particles                # charge for every macro-particle in the electron bunch
 weight                     = Q_part/((c/omega0)**3*ncrit*normalized_species_charge)
@@ -174,8 +174,8 @@ array_position             = np.zeros((4,n_bunch_particles))          # position
 array_momentum             = np.zeros((3,n_bunch_particles))          # momenta x,y,z
 
 #### The electron bunch is supposed at waist. To make it convergent/divergent, transport matrices can be used.
-#### For the coordinates x,y,z, and momenta px,py,pz of each macro-particle, 
-#### a random number is drawn from a Gaussian distribution with appropriate average and rms spread. 
+#### For the coordinates x,y,z, and momenta px,py,pz of each macro-particle,
+#### a random number is drawn from a Gaussian distribution with appropriate average and rms spread.
 array_position[0,:]        = np.random.normal(loc=center_bunch, scale=sigma_x                           , size=n_bunch_particles)
 array_position[1,:]        = np.random.normal(loc=0.          , scale=sigma_r                           , size=n_bunch_particles)
 array_position[2,:]        = np.random.normal(loc=0.          , scale=sigma_r                           , size=n_bunch_particles)
@@ -183,18 +183,18 @@ array_momentum[0,:]        = np.random.normal(loc=gamma_bunch , scale=bunch_ener
 array_momentum[1,:]        = np.random.normal(loc=0.          , scale=bunch_normalized_emittance/sigma_r, size=n_bunch_particles)
 array_momentum[2,:]        = np.random.normal(loc=0.          , scale=bunch_normalized_emittance/sigma_r, size=n_bunch_particles)
 
-#### This last array element contains the statistical weight of each macro-particle, 
+#### This last array element contains the statistical weight of each macro-particle,
 #### proportional to the total charge of all the electrons it contains
 array_position[3,:]        = np.multiply(np.ones(n_bunch_particles),weight)
 
 #### define the electron bunch
-Species( 
+Species(
  name                      = "electronbunch",
  position_initialization   = array_position,
  momentum_initialization   = array_momentum,
  mass                      =  1.0, # units of electron mass
  charge                    = -1.0, # units of electron charge
- pusher                    = "ponderomotive_borisBTIS3", 
+ pusher                    = "ponderomotive_borisBTIS3",
  boundary_conditions       = [ ["remove", "remove"],["remove", "remove"],],
 )
 
@@ -226,7 +226,7 @@ DiagTrackParticles(
 )
 
 
-###### Load balancing (for parallelization when running with more than one MPI process)                                                                                                                                                     
+###### Load balancing (for parallelization when running with more than one MPI process)
 LoadBalancing(
     initial_balance      = False,
     every                = 40,

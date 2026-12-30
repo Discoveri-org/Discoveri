@@ -25,7 +25,7 @@ def weighted_median(data, weights):
 def get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent():
     # based on the objective function used in
     # S. Jalas et al, Phys. Rev. Lett. 126, 104801 (2021)
-    
+
     # Open simulation
     S = happi.Open(".", show=False, verbose=False)
 
@@ -34,7 +34,7 @@ def get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent():
     track_part = S.TrackParticles(species="electronbunch",sort=False,
                                   axes=["w", "px","py","pz"],
                                   timestep_indices=-1)
-    
+
     # Extract charge in pC
     charge_bunch_pC = (track_part.getData()[timestep]["w"]
                      * scipy.constants.e
@@ -56,17 +56,17 @@ def get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent():
 
     # Median energy
     median_Energy   = weighted_median(E_MeV, weights=charge_bunch_pC); print("Median Energy =", median_Energy, "MeV")
-    
+
     # MAD energy
     Energy_deviation = E_MeV - median_Energy
     MAD_Energy = weighted_median(np.abs(Energy_deviation), weights=charge_bunch_pC); print("MAD Energy =", MAD_Energy, "MeV\n")
-    
+
     # Energy spread
     Energy_spread_percent = (MAD_Energy) / (median_Energy + 1e-15) * 100.0
     result                = np.sqrt(Q) / Energy_spread_percent
-    
+
     del px_bunch,py_bunch,pz_bunch,E_MeV,charge_bunch_pC,p_bunch
-    
+
     if (np.isinf(result) or np.isnan(result)
         or (MAD_Energy < 1e-2)
         or (result < 1e-1)
@@ -74,14 +74,14 @@ def get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent():
         return 0.0
     else:
         return max(result, 0.0)
-        
 
-def Plot_energy_spectrum(species="electronbunch",timestep_index=-1,nbins_Energy=200,Emin_MeV=0,Emax_MeV=40):       
+
+def Plot_energy_spectrum(species="electronbunch",timestep_index=-1,nbins_Energy=200,Emin_MeV=0,Emax_MeV=40):
     import numpy as np
     import matplotlib.pyplot as plt
     import scipy.constants as sc
     import happi
-    
+
     ##### Open the simulation
     S                    = happi.Open()
     #### Define variables used for unit conversions
@@ -91,16 +91,16 @@ def Plot_energy_spectrum(species="electronbunch",timestep_index=-1,nbins_Energy=
         try:
             lambda_0     = S.namelist.lambda0       # laser wavelength, m
         except:
-            lambda_0     = 0.8e-6 
+            lambda_0     = 0.8e-6
     c                    = sc.c                              # lightspeed, m/s
     omega_0              = 2*np.pi*c/lambda_0              # laser angular frequency, rad/s
     eps0                 = sc.epsilon_0                      # Vacuum permittivity, F/m
     e                    = sc.e                              # Elementary charge, C
     me                   = sc.m_e                            # Electron mass, kg
-    ncrit                = eps0*omega_0**2*me/e**2           # Plasma critical number density, m-3   
+    ncrit                = eps0*omega_0**2*me/e**2           # Plasma critical number density, m-3
     electron_mass_MeV    = sc.physical_constants['electron mass energy equivalent in MeV'][0]
     from_weight_to_pC    = e * ncrit * (lambda_0/np.pi/2.)**3 / 1e-12
-    
+
     ### Extract the data from the TrackParticles
     track_part           = S.TrackParticles(species=species, sort=False)
     timesteps            = track_part.getAvailableTimesteps()
@@ -118,9 +118,9 @@ def Plot_energy_spectrum(species="electronbunch",timestep_index=-1,nbins_Energy=
     npart            = px.size # number of macro-particles
     p                = np.sqrt((px**2+py**2+pz**2))               # momentum magnitude array, m_e*c units, each element is one macro-particle
     E_MeV            = np.sqrt(1+np.square(p))*electron_mass_MeV  # energy array in MeV, each element is one macro-particle
-    
+
     # compute the energy spectrum
-    hist_energy_axis_MeV = np.linspace(Emin_MeV,Emax_MeV,num=nbins_Energy)   
+    hist_energy_axis_MeV = np.linspace(Emin_MeV,Emax_MeV,num=nbins_Energy)
     hist,bin_edges       = np.histogram(E_MeV,bins=hist_energy_axis_MeV,weights=w)
     Energy_bin_centres   = [(hist_energy_axis_MeV[i]+hist_energy_axis_MeV[i+1])/2. for i in range(len(hist_energy_axis_MeV)-1)]
     bin_width_E          = Energy_bin_centres[1]-Energy_bin_centres[0]

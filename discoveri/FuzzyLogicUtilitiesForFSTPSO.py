@@ -28,7 +28,7 @@ def membership_delta_same(delta, delta1, delta2):
         return (delta2 - delta) / (delta2 - delta1)
     else:
         return 0
-        
+
 def membership_delta_near(delta, delta1, delta2, delta3):
     if delta1 < delta <= delta2:
         return (delta - delta1) / (delta2 - delta1)

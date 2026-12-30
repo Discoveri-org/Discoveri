@@ -37,7 +37,7 @@ def normalized_emittance(transv_coordinate,transv_momentum,weights):
     sigma_transv_p_transv = weighted_covariance(transv_coordinate,transv_momentum,weights)
     norm_emittance        = (sigma_transv**2)*(sigma_p_transv**2)-sigma_transv_p_transv**2
     return math.sqrt(norm_emittance)
-    
+
 def weighted_median(data, weights):
     # weighted median. data and weights are lists or numpy arrays with the same length
     data, weights = np.array(data).squeeze(), np.array(weights).squeeze()
