@@ -52,7 +52,7 @@ def get_sqrtCharge_times_median_Energy_over_MAD_Energy_Percent():
     E_MeV           = np.sqrt(1. + p_bunch**2) * electron_mass_MeV
 
     # Total charge
-    Q               = abs(np.sum(charge_bunch_pC));print(np.size(Q)); print("\nQ =", Q, "pC")
+    Q               = abs(np.sum(charge_bunch_pC)); print("\nQ =", Q, "pC")
 
     # Median energy
     median_Energy   = weighted_median(E_MeV, weights=charge_bunch_pC); print("Median Energy =", median_Energy, "MeV")

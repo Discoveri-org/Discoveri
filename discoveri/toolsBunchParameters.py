@@ -7,13 +7,13 @@ epsilon0                = scipy.constants.epsilon_0      # vacuum permittivity, 
 me                      = scipy.constants.m_e            # electron mass, kg
 q                       = scipy.constants.e              # electron charge, C
 
-########## Laser-plasma Params
-lambda0                 = 0.8e-6                         # laser central wavelength, m
-length_conversion_factor= lambda0/2./math.pi*1.e6        # from c/omega0 to um, corresponds to laser wavelength 0.8 um
-nc                      = epsilon0*me/q/q*(2.*math.pi/lambda0*c)**2 #critical density in m^-3 for lambda0
-charge_conversion_factor= q*nc * (length_conversion_factor*1e-6)**3 * 10**(12) # from normalized units to pC
-
 ########## Auxiliary functions
+def get_charge_conversion_factor(laser_wavelength):
+    # from the weights of the macro-particles, in normalized units, to their charge in pC. The laser wavelength is in m
+    length_conversion_factor = laser_wavelength/2./math.pi                         # from c/omega0 to m
+    critical_density         = epsilon0*me/q/q*(2.*math.pi/laser_wavelength*c)**2  # m^-3
+    return q*critical_density*length_conversion_factor**3*1.e12
+
 def weighted_std(values, weights):
     # weighted standard deviation.
     # values and weights are numpy arrays with the same shape
