@@ -162,7 +162,6 @@ class jobManager:
             for line in namelist_file_content:
                 newline = line
                 if "# Configuration to simulate" in line:
-                    #print(line)
                     newline = newline + "\n" + line_to_write_in_namelist + "\n"
                 namelist.write(newline)
 

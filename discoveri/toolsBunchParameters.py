@@ -15,22 +15,16 @@ charge_conversion_factor= q*nc * (length_conversion_factor*1e-6)**3 * 10**(12) #
 
 ########## Auxiliary functions
 def weighted_std(values, weights):
-    """
-    Return the weighted standard deviation.
-
-    values, weights -- Numpy ndarrays with the same shape.
-    """
+    # weighted standard deviation.
+    # values and weights are numpy arrays with the same shape
     average = np.average(values, weights=weights)
     # Fast and numerically precise:
     variance = np.average((values-average)**2, weights=weights)
     return math.sqrt(variance)
 
 def weighted_covariance(values1, values2, weights):
-    """
-    Return the weighted covariance
-
-    values1, values2 weights -- Numpy ndarrays with the same shape.
-    """
+    # weighted covariance.
+    # values1, values2 and weights are numpy arrays with the same shape
     average1 = np.average(values1, weights=weights)
     average2 = np.average(values2, weights=weights)
     # Fast and numerically precise:
@@ -45,11 +39,7 @@ def normalized_emittance(transv_coordinate,transv_momentum,weights):
     return math.sqrt(norm_emittance)
     
 def weighted_median(data, weights):
-    """
-    Args:
-      data (list or numpy.array): data
-      weights (list or numpy.array): weights
-    """
+    # weighted median. data and weights are lists or numpy arrays with the same length
     data, weights = np.array(data).squeeze(), np.array(weights).squeeze()
     s_data, s_weights = map(np.array, zip(*sorted(zip(data, weights))))
     midpoint = 0.5 * sum(s_weights)

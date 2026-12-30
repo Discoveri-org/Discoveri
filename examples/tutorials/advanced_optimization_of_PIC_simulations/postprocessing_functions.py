@@ -6,11 +6,7 @@ electron_mass_MeV       = scipy.constants.physical_constants["electron mass ener
 
 
 def weighted_median(data, weights):
-    """
-    Args:
-      data (list or numpy.array): data
-      weights (list or numpy.array): weights
-    """
+    # weighted median. data and weights are lists or numpy arrays with the same length
     data, weights = np.array(data).squeeze(), np.array(weights).squeeze()
     s_data, s_weights = map(np.array, zip(*sorted(zip(data, weights))))
     midpoint = 0.5 * sum(s_weights)
@@ -108,7 +104,6 @@ def Plot_energy_spectrum(species="electronbunch",timestep_index=-1,nbins_Energy=
     ### Extract the data from the TrackParticles
     track_part           = S.TrackParticles(species=species, sort=False)
     timesteps            = track_part.getAvailableTimesteps()
-    #print timesteps
     timesteps            = list( dict.fromkeys(timesteps) ) # this is to eliminate doubles in case a checkpoint was used
     timestep             = timesteps[timestep_index]
     ## Extract the spectrum data at each timestep

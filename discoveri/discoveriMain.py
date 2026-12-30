@@ -14,8 +14,8 @@
 ########################################################################################################################
 
 ##### Author      : Francesco Massimo (Laboratoire de Physique des Gaz et des Plasmas, CNRS)
-##### Purpose     : perform an optimizing parameter space exploration on a cluster using PIC simulations (or test functions I guess)
-#####               available optimization algorithms: Random Search, Particle Swarm Optimization ("classic", IAPSO, PSO-TPME), Bayesian Optimization
+##### Purpose     : optimize a Python function, or the results of simulations that can be launched on a cluster.
+#####               The optimization methods are in optimizerClasses.py
 
 
 # import "standard" libraries

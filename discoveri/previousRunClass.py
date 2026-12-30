@@ -81,7 +81,7 @@ class previousRun:
     def getDirectoryOfSimulation(self,values):
         # values is a dictionary with the values of a row. The simulations can come from a run before the previous one
         folder                      = values.get("folder")
-        if (folder is None): # the column "folder" is not present in the runs of older versions
+        if (folder is None): # the column "folder" can be absent
             folder                  = getNameOfLastAttempt(self.directory,int(values["configuration"]))
         return os.path.realpath(os.path.join(self.directory,folder))
 

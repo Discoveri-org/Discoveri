@@ -1,6 +1,8 @@
 ##### Author      : Francesco Massimo (Laboratoire de Physique des Gaz et des Plasmas, CNRS)
 ##### Purpose     : define optimizer classes 
-#####               available optimization algorithms: Random Search, Particle Swarm Optimization ("classic", IAPSO, PSO-TPME), Bayesian Optimization 
+#####               available optimization methods: Random Search, User-Defined Samples, Grid Search,
+#####               Particle Swarm Optimization, Adaptive Particle Swarm Optimization, FST-PSO,
+#####               Bayesian Optimization, Genetic Algorithm, CMA-ES
 
 
 
@@ -381,7 +383,7 @@ class ParticleSwarmOptimization(Optimizer):
         printMessage("use_multiple_swarms                      = ",self.use_multiple_swarms )
 
         # Choose if how to distribute the subswarms
-        # if "by_search_space_subdomains", each subswarm will be initially assigned to a different part of the domain
+        # if "search_space_subdomains", each subswarm will be initially assigned to a different part of the domain
         # if "all_the_search_space", the subswarms will be distributed through the whole domain
         default_subswarms_distribution= "all_the_search_space"
         self.subswarms_distribution   = kwargs.get('subswarms_distribution', default_subswarms_distribution)
@@ -935,8 +937,8 @@ class FSTPSO(ParticleSwarmOptimization):
             = self.computeHyperparametersWithFuzzyRules(delta,Phi)
 
     def computePhi(self,iparticle):
-        # normalized improvement as described in M. Nobile et al., Swarm and Evolutionary Computation 39 (2018) 70–85
-        # updated to follow the definition of version FST-PSO2b of their library
+        # normalized improvement, similar to the one of M. Nobile et al., Swarm and Evolutionary Computation 39 (2018) 70–85.
+        # Here the change of the function value is divided by the difference between the best and the worst values found
 
         # at the first iteration the particles have not moved yet
         if (self.iteration_number == 0):
